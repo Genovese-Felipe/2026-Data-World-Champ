@@ -1,465 +1,395 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>2026 World Cup: 500-Agent Prediction</title>
-    <style>
-        :root {
-            --bg-color: #fdfbf7;
-            --text-color: #0f172a;
-            --accent-color: #d4af37;
-            --secondary-bg: #f4f1ea;
-            --border-color: #e2e0d8;
-        }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
+<meta name="description" content="COSMOS — an interactive explorer for NASA's open data: a live ray-traced solar system, Astronomy Picture of the Day, Mars rover photos, near-Earth asteroids, Earth imagery, space weather, and NASA spinoffs. Multilingual, with image & video export.">
+<title>COSMOS · NASA Open Data Explorer</title>
 
-        body {
-            background-color: var(--bg-color);
-            color: var(--text-color);
-            font-family: monospace;
-            margin: 0;
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
+<!-- three.js + OrbitControls via CDN import map (ES modules) -->
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/"
+    }
+  }
+</script>
 
-        h1, h2, h3 {
-            font-family: sans-serif;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
+<style>
+  :root{
+    --void:#05060f; --void-2:#0a0c1a; --panel:#0e1020; --panel-2:#141729;
+    --line:#1f2440; --line-2:#2a3158;
+    --ink:#e8eaf2; --ink-soft:#9aa0c0; --ink-faint:#5a6088;
+    --nasa-red:#fc3d21; --nasa-blue:#0b3d91; --nasa-cyan:#00d4ff;
+    --gold:#ffd400; --warn:#ff9d3d; --hazard:#ff4444; --safe:#4ade80;
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:"Helvetica Neue",Inter,Arial,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--void);color:var(--ink);
+    font-family:var(--sans);line-height:1.5;
+    -webkit-font-smoothing:antialiased;overflow-x:hidden;
+  }
+  ::selection{background:rgba(252,61,33,.3)}
+  a{color:var(--nasa-cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+  button{font-family:inherit;cursor:pointer}
 
-        h1 {
-            margin-bottom: 5px;
-            text-align: center;
-        }
+  /* ============ LOADER ============ */
+  #loader{
+    position:fixed;inset:0;z-index:1000;background:var(--void);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    transition:opacity .5s,visibility .5s;
+  }
+  #loader.hidden{opacity:0;visibility:hidden}
+  #loader .load-title{
+    font-size:clamp(48px,9vw,120px);font-weight:900;letter-spacing:.12em;
+    line-height:.9;text-transform:uppercase;margin:0;
+    background:linear-gradient(120deg,var(--nasa-cyan),var(--nasa-red));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  #loader .load-sub{
+    font-family:var(--mono);font-size:11px;letter-spacing:.3em;
+    text-transform:uppercase;color:var(--ink-faint);margin-top:14px;
+  }
+  #load-track{width:min(420px,80vw);height:4px;background:var(--line);margin-top:40px;border-radius:2px;overflow:hidden}
+  #load-bar-fill{height:100%;width:0;background:linear-gradient(90deg,var(--nasa-red),var(--gold));transition:width .15s}
+  #load-pct{font-family:var(--mono);font-size:12px;color:var(--ink-soft);margin-top:14px;letter-spacing:.1em}
 
-        .subtitle {
-            text-align: center;
-            margin-bottom: 30px;
-            font-style: italic;
-            color: #555;
-        }
+  /* ============ TOP NAV ============ */
+  nav.top{
+    position:fixed;top:0;left:0;right:0;z-index:50;
+    background:rgba(5,6,15,.82);backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--line);
+  }
+  nav.top .wrap{max-width:1600px;margin:0 auto;padding:0 20px;display:flex;align-items:center;height:58px;gap:16px}
+  .brand{font-weight:900;letter-spacing:.18em;font-size:18px;white-space:nowrap}
+  .brand .dot{color:var(--nasa-red)}
+  .brand .meatball{display:inline-block;width:18px;height:18px;border-radius:50%;
+    background:radial-gradient(circle at 35% 35%,#1a3a8a,#0b3d91 60%,#02124a);vertical-align:middle;margin-right:8px;
+    box-shadow:inset 0 0 6px rgba(255,255,255,.2)}
+  .brand-sub{font-family:var(--mono);font-size:9px;letter-spacing:.2em;color:var(--ink-faint);text-transform:uppercase;margin-left:6px}
+  .nav-links{display:flex;gap:2px;flex-wrap:wrap;flex:1;justify-content:center}
+  .nav-links button{
+    background:none;border:1px solid transparent;color:var(--ink-soft);
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    padding:8px 12px;border-radius:6px;transition:.15s;white-space:nowrap;
+  }
+  .nav-links button:hover{border-color:var(--line-2);color:var(--ink);background:var(--panel)}
+  .nav-links button.active{color:var(--nasa-cyan);border-color:var(--nasa-cyan);background:rgba(0,212,255,.08)}
+  .nav-num{color:var(--ink-faint);margin-right:4px}
+  .nav-actions{display:flex;gap:8px;align-items:center}
+  .icon-btn{
+    background:var(--panel);border:1px solid var(--line);color:var(--ink-soft);
+    width:38px;height:38px;border-radius:8px;display:grid;place-items:center;font-size:16px;transition:.15s;
+  }
+  .icon-btn:hover{border-color:var(--nasa-cyan);color:var(--nasa-cyan)}
+  .icon-btn.on{color:var(--gold);border-color:var(--gold)}
 
-        .container {
-            max-width: 1200px;
-            width: 100%;
-            display: flex;
-            flex-direction: column;
-            gap: 40px;
-        }
+  /* ============ MAIN ============ */
+  main{padding-top:58px;min-height:100vh;position:relative}
 
-        /* Process View */
-        .process-view {
-            display: flex;
-            gap: 20px;
-            height: 400px;
-        }
+  /* scene */
+  #scene-container{
+    position:fixed;inset:58px 0 0 0;z-index:1;opacity:0;transition:opacity .4s;pointer-events:none;
+  }
+  #scene-container.active{opacity:1;pointer-events:auto}
+  #scene-container canvas{display:block;width:100%!important;height:100%!important}
 
-        .grid-container {
-            flex: 2;
-            background: var(--secondary-bg);
-            border: 1px solid var(--border-color);
-            padding: 10px;
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(12px, 1fr));
-            gap: 4px;
-            overflow-y: auto;
-        }
+  #scene-hint{
+    position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:10;
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--ink-soft);
+    background:rgba(10,12,26,.7);backdrop-filter:blur(8px);padding:8px 16px;border-radius:999px;
+    border:1px solid var(--line);opacity:0;transition:opacity .3s;text-align:center;
+  }
+  #scene-hint.active{opacity:1}
+  #scene-hint .kbd{display:inline-block;padding:1px 6px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:4px;margin:0 2px;color:var(--ink)}
 
-        .agent-dot {
-            width: 12px;
-            height: 12px;
-            background-color: var(--border-color);
-            border-radius: 50%;
-            transition: background-color 0.3s;
-        }
+  /* scene toolbar (export + quality) */
+  #scene-toolbar{
+    position:fixed;top:74px;right:20px;z-index:10;display:flex;flex-direction:column;gap:10px;
+    opacity:0;transition:opacity .3s;
+  }
+  #scene-toolbar.active{opacity:1}
+  .toolbar-card{
+    background:rgba(10,12,26,.82);backdrop-filter:blur(10px);border:1px solid var(--line);
+    border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:200px;
+  }
+  .toolbar-card label{font-family:var(--mono);font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:var(--ink-faint)}
+  .toolbar-card select,.toolbar-card button{
+    background:var(--panel-2);border:1px solid var(--line-2);color:var(--ink);border-radius:6px;
+    padding:7px 10px;font-size:12px;
+  }
+  .toolbar-card select{width:100%}
+  .btn-export{
+    background:linear-gradient(120deg,var(--nasa-red),var(--gold));border:none;color:#0a0a0a;font-weight:700;
+    letter-spacing:.05em;padding:9px;border-radius:6px;font-size:12px;text-transform:uppercase;
+  }
+  .btn-export:hover{filter:brightness(1.1)}
+  .btn-rec{
+    background:var(--panel-2);border:1px solid var(--line-2);color:var(--ink);border-radius:6px;padding:9px;font-size:12px;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+  }
+  .btn-rec.rec{background:var(--hazard);color:#fff;border-color:var(--hazard);animation:pulse 1.2s infinite}
+  .btn-rec .dot{width:8px;height:8px;border-radius:50%;background:var(--hazard)}
+  .btn-rec.rec .dot{background:#fff}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
 
-        .agent-dot.active {
-            background-color: var(--accent-color);
-            box-shadow: 0 0 5px var(--accent-color);
-        }
+  .qbtn-group{display:flex;gap:4px}
+  .qbtn{flex:1;padding:6px 8px;border-radius:5px;font-size:11px;text-transform:capitalize}
+  .qbtn.active{background:var(--nasa-cyan);color:#0a0a0a;font-weight:700}
 
-        .feed-container {
-            flex: 1;
-            background: var(--secondary-bg);
-            border: 1px solid var(--border-color);
-            padding: 15px;
-            overflow-y: auto;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
+  /* planet quick-jump rail */
+  .planet-rail{
+    position:fixed;left:20px;top:74px;z-index:10;display:flex;flex-direction:column;gap:6px;
+  }
+  .planet-jump{
+    background:rgba(10,12,26,.7);backdrop-filter:blur(8px);border:1px solid var(--line);
+    color:var(--ink-soft);padding:6px 12px;border-radius:999px;font-family:var(--mono);
+    font-size:10px;letter-spacing:.08em;text-transform:uppercase;transition:.15s;
+  }
+  .planet-jump:hover{border-color:var(--nasa-cyan);color:var(--nasa-cyan)}
 
-        .feed-item {
-            font-size: 0.9em;
-            border-bottom: 1px solid var(--border-color);
-            padding-bottom: 8px;
-            opacity: 0;
-            animation: fadeIn 0.5s forwards;
-        }
+  /* body info card */
+  #body-card{
+    position:fixed;right:20px;bottom:24px;z-index:20;width:300px;max-width:calc(100vw - 40px);
+    background:rgba(10,12,26,.92);backdrop-filter:blur(12px);border:1px solid var(--line-2);
+    border-radius:12px;padding:16px;transform:translateY(20px);opacity:0;transition:.3s;pointer-events:none;
+  }
+  #body-card.show{opacity:1;transform:translateY(0);pointer-events:auto}
+  #body-card .bc-name{font-size:24px;font-weight:800;margin:0 0 6px;letter-spacing:-.01em}
+  #body-card .bc-detail{font-size:13px;color:var(--ink-soft);margin:0;line-height:1.55}
+  #body-card .bc-close{position:absolute;top:10px;right:12px;background:none;border:none;color:var(--ink-faint);font-size:18px}
+  #body-card .bc-close:hover{color:var(--ink)}
 
-        .feed-item:last-child {
-            border-bottom: none;
-        }
+  /* panels */
+  #panels{position:relative;z-index:5;min-height:calc(100vh - 58px)}
+  .panel-root{display:none;padding:40px 24px 80px;max-width:1400px;margin:0 auto}
+  .panel-root.active{display:block}
+  .panel-head h2{
+    font-size:clamp(32px,6vw,64px);font-weight:900;letter-spacing:-.02em;margin:0 0 8px;
+    text-transform:uppercase;line-height:.95;
+  }
+  .panel-meta{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11px;color:var(--ink-faint);margin:10px 0 20px;flex-wrap:wrap}
+  .badge{font-family:var(--mono);font-size:9px;letter-spacing:.12em;padding:3px 8px;border-radius:4px;text-transform:uppercase;font-weight:700}
+  .badge-live{background:rgba(74,222,128,.15);color:var(--safe);border:1px solid var(--safe)}
+  .badge-sample{background:rgba(255,157,61,.15);color:var(--warn);border:1px solid var(--warn)}
+  .badge-cached{background:rgba(0,212,255,.1);color:var(--nasa-cyan);border:1px solid var(--nasa-cyan)}
+  .badge-stale{background:rgba(154,160,192,.1);color:var(--ink-soft);border:1px solid var(--ink-faint)}
+  .badge-hazard{background:rgba(255,68,68,.15);color:var(--hazard);border:1px solid var(--hazard)}
+  .badge-safe{background:rgba(74,222,128,.12);color:var(--safe);border:1px solid var(--safe)}
 
-        .camp-label {
-            font-weight: bold;
-            font-family: sans-serif;
-            font-size: 0.8em;
-            text-transform: uppercase;
-        }
+  /* APOD */
+  .date-picker{display:flex;gap:10px;align-items:center;margin-bottom:20px}
+  .date-picker input{background:var(--panel);border:1px solid var(--line-2);color:var(--ink);border-radius:6px;padding:8px 10px;font-family:var(--mono)}
+  .btn{background:var(--nasa-blue);border:none;color:#fff;border-radius:6px;padding:8px 18px;font-weight:700;letter-spacing:.05em;transition:.15s}
+  .btn:hover{filter:brightness(1.3)}
+  .apod-stage img{width:100%;border-radius:12px;border:1px solid var(--line);display:block;cursor:zoom-in}
+  .apod-stage iframe{width:100%;aspect-ratio:16/9;border-radius:12px;border:1px solid var(--line)}
+  .apod-title{font-size:clamp(22px,3vw,34px);margin:18px 0 10px;font-weight:800}
+  .apod-explain{color:var(--ink-soft);font-size:15px;line-height:1.7;max-width:780px}
+  .apod-credit{font-family:var(--mono);font-size:11px;color:var(--ink-faint);margin-top:14px}
 
-        @keyframes fadeIn {
-            to { opacity: 1; }
-        }
+  /* Mars + EPIC galleries */
+  .mars-gallery,.epic-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:10px}
+  .photo-card,.epic-card{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;transition:.15s}
+  .photo-card:hover,.epic-card:hover{border-color:var(--nasa-cyan);transform:translateY(-2px)}
+  .photo-card img,.epic-card img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--void-2)}
+  figcaption{font-family:var(--mono);font-size:10px;color:var(--ink-faint);padding:8px;letter-spacing:.05em}
 
-        /* Result View */
-        .result-view {
-            background: var(--secondary-bg);
-            border: 1px solid var(--border-color);
-            padding: 20px;
-            display: none; /* Initially hidden until simulation completes */
-        }
+  /* NEO table */
+  .table-wrap{overflow-x:auto;margin-top:10px}
+  .neo-table{width:100%;border-collapse:collapse;font-size:13px;min-width:680px}
+  .neo-table th{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);text-align:left;padding:10px;border-bottom:1px solid var(--line)}
+  .neo-table td{padding:10px;border-bottom:1px solid var(--line);color:var(--ink)}
+  .neo-table tr.hazard td{background:rgba(255,68,68,.04)}
+  .neo-table tr:hover td{background:var(--panel)}
 
-        .ranking-container {
-            display: flex;
-            flex-direction: column;
-            gap: 15px;
-        }
+  /* weather + tech */
+  .weather-log,.tech-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+  .weather-item,.tech-item{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+  .wi-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .wi-head b{font-size:14px}
+  .wi-head span{font-family:var(--mono);font-size:11px;color:var(--ink-faint)}
+  .wi-note{font-size:13px;color:var(--ink-soft);margin:6px 0 0;line-height:1.5}
+  .wi-link{font-size:11px;font-family:var(--mono)}
+  .tech-item h4{margin:0 0 4px;font-size:15px}
+  .tech-item p{margin:0;font-size:13px;color:var(--ink-soft);line-height:1.55}
 
-        .ranking-row {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
+  .empty{color:var(--ink-faint);font-style:italic;padding:20px 0}
+  .spinner{width:32px;height:32px;border:3px solid var(--line);border-top-color:var(--nasa-cyan);border-radius:50%;animation:spin .8s linear infinite;margin:30px auto}
+  @keyframes spin{to{transform:rotate(360deg)}}
 
-        .team-name {
-            width: 120px;
-            font-family: sans-serif;
-            text-transform: uppercase;
-            font-weight: bold;
-        }
+  /* settings drawer */
+  #settings-backdrop{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.5);opacity:0;visibility:hidden;transition:.25s}
+  #settings-backdrop.open{opacity:1;visibility:visible}
+  #settings-drawer{
+    position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);z-index:61;
+    background:var(--panel);border-left:1px solid var(--line-2);
+    transform:translateX(100%);transition:transform .3s;overflow-y:auto;padding:24px;
+  }
+  #settings-drawer.open{transform:translateX(0)}
+  #settings-drawer h2{font-size:24px;font-weight:900;text-transform:uppercase;margin:0 0 24px;letter-spacing:-.01em}
+  .set-group{margin-bottom:28px}
+  .set-group label{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:8px}
+  .set-group input{width:100%;background:var(--panel-2);border:1px solid var(--line-2);color:var(--ink);border-radius:6px;padding:10px;font-family:var(--mono);font-size:12px}
+  .set-hint{font-size:11px;color:var(--ink-faint);margin-top:6px;line-height:1.5}
+  .lang-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .lang-btn{display:flex;flex-direction:column;align-items:flex-start;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-soft);border-radius:6px;padding:8px 10px;text-align:left;transition:.15s}
+  .lang-btn:hover{border-color:var(--nasa-cyan)}
+  .lang-btn.active{border-color:var(--nasa-cyan);background:rgba(0,212,255,.08);color:var(--ink)}
+  .lang-code{font-family:var(--mono);font-size:10px;color:var(--ink-faint)}
+  .lang-name{font-size:13px}
 
-        .bar-container {
-            flex: 1;
-            height: 20px;
-            background-color: var(--border-color);
-            position: relative;
-        }
+  /* footer */
+  footer{
+    position:relative;z-index:5;background:var(--void-2);border-top:1px solid var(--line);
+    padding:30px 24px;text-align:center;
+  }
+  footer .foot-disclaimer{font-size:12px;color:var(--ink-faint);max-width:680px;margin:0 auto;line-height:1.6}
+  footer .foot-links{margin-top:14px;display:flex;gap:16px;justify-content:center;flex-wrap:wrap;font-family:var(--mono);font-size:11px}
+  footer .meatball-sm{display:inline-block;width:20px;height:20px;border-radius:50%;
+    background:radial-gradient(circle at 35% 35%,#1a3a8a,#0b3d91 60%,#02124a);vertical-align:middle;margin-right:8px}
 
-        .bar {
-            height: 100%;
-            background-color: var(--text-color);
-            width: 0%;
-            transition: width 1s ease-out;
-        }
-
-        .bar-number {
-            position: absolute;
-            right: 5px;
-            top: 2px;
-            color: var(--bg-color);
-            font-weight: bold;
-        }
-
-        .insights {
-            margin-top: 20px;
-            font-size: 1.1em;
-            border-top: 1px solid var(--border-color);
-            padding-top: 10px;
-        }
-
-        .insight-accent {
-            color: var(--accent-color);
-            font-weight: bold;
-        }
-
-        /* Divergence View */
-        .divergence-view {
-            background: var(--secondary-bg);
-            border: 1px solid var(--border-color);
-            padding: 20px;
-            display: none; /* Initially hidden */
-        }
-
-        .toggle-btn {
-            background: var(--text-color);
-            color: var(--bg-color);
-            border: none;
-            padding: 10px 20px;
-            font-family: sans-serif;
-            text-transform: uppercase;
-            cursor: pointer;
-            margin-bottom: 15px;
-        }
-
-        .toggle-btn:hover {
-            background: var(--accent-color);
-        }
-
-        .camps-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 20px;
-        }
-
-        .camp-box {
-            border: 1px solid var(--border-color);
-            padding: 10px;
-        }
-
-        .camp-title {
-            font-family: sans-serif;
-            font-weight: bold;
-            text-transform: uppercase;
-            border-bottom: 1px solid var(--border-color);
-            padding-bottom: 5px;
-            margin-bottom: 10px;
-        }
-
-        .camp-result-row {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 5px;
-        }
-
-    </style>
+  /* responsive */
+  @media (max-width:768px){
+    nav.top .wrap{gap:8px;padding:0 12px}
+    .brand-sub{display:none}
+    .nav-links{justify-content:flex-start;overflow-x:auto}
+    .nav-links button{padding:6px 8px;font-size:10px}
+    .planet-rail{display:none}
+    #scene-toolbar{top:auto;bottom:70px;right:12px}
+    .toolbar-card{min-width:160px}
+    #body-card{left:12px;right:12px;width:auto}
+  }
+</style>
 </head>
 <body>
 
-    <h1>2026 World Cup Prediction</h1>
-    <div class="subtitle">500 Autonomous Agents Analysis</div>
+<!-- ============ LOADER ============ -->
+<div id="loader">
+  <div class="load-title">COSMOS</div>
+  <div class="load-sub">Initializing deep-space telemetry · NASA Open APIs</div>
+  <div id="load-track"><div id="load-bar-fill"></div></div>
+  <div id="load-pct">0%</div>
+</div>
 
-    <div class="container">
-        <!-- Process View -->
-        <div class="process-view" id="processView">
-            <div class="grid-container" id="agentGrid">
-                <!-- Dots injected via JS -->
-            </div>
-            <div class="feed-container" id="feedContainer">
-                <h3>Live Feed</h3>
-                <!-- Feed injected via JS -->
-            </div>
-        </div>
-
-        <!-- Result View -->
-        <div class="result-view" id="resultView">
-            <h2>Title-Probability Heat Ranking</h2>
-            <div class="ranking-container" id="rankingContainer">
-                <!-- Ranking injected via JS -->
-            </div>
-            <div class="insights" id="insightsContainer">
-                <!-- Insights injected via JS -->
-            </div>
-        </div>
-
-        <!-- Divergence View -->
-        <button class="toggle-btn" id="toggleDivergenceBtn" style="display:none;" onclick="toggleDivergence()">Show Camp Divergence</button>
-        <div class="divergence-view" id="divergenceView">
-            <h2>Divergence by Camp</h2>
-            <div class="camps-grid" id="campsGrid">
-                <!-- Divergence injected via JS -->
-            </div>
-        </div>
+<!-- ============ NAV ============ -->
+<nav class="top">
+  <div class="wrap">
+    <div class="brand">
+      <span class="meatball"></span>COSMOS<span class="brand-sub">· NASA Open Data Explorer</span>
     </div>
+    <div class="nav-links">
+      <button data-panel="explore"><span class="nav-num">01</span><span data-i18n="nav.explore">Explore</span></button>
+      <button data-panel="apod"><span class="nav-num">02</span><span data-i18n="nav.apod">Picture of the Day</span></button>
+      <button data-panel="mars"><span class="nav-num">03</span><span data-i18n="nav.mars">Mars Rovers</span></button>
+      <button data-panel="neo"><span class="nav-num">04</span><span data-i18n="nav.neo">Asteroids</span></button>
+      <button data-panel="epic"><span class="nav-num">05</span><span data-i18n="nav.epic">Earth Live</span></button>
+      <button data-panel="weather"><span class="nav-num">06</span><span data-i18n="nav.weather">Space Weather</span></button>
+      <button data-panel="tech"><span class="nav-num">07</span><span data-i18n="nav.tech">Spinoffs</span></button>
+    </div>
+    <div class="nav-actions">
+      <button class="icon-btn" id="orbit-toggle" title="Auto-orbit (O)" aria-label="Toggle auto-orbit">◐</button>
+      <button class="icon-btn" id="sound-toggle" title="Sound (S)" aria-label="Toggle sound">♪</button>
+      <button class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+  </div>
+</nav>
 
-    <script>
-        const agentsData = [{"id": 1, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England benefits from extra rest days between key fixtures."}, {"id": 2, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "Squad rotation will be key, and Brazil has the deepest bench."}, {"id": 3, "camp": "Odds-Makers", "predicted_winner": "Argentina", "reasoning": "The line movement suggests insiders know Argentina is peaking."}, {"id": 4, "camp": "Old-School Fans", "predicted_winner": "Argentina", "reasoning": "It's about the badge on the front, and Argentina knows how to wear it."}, {"id": 5, "camp": "Manager's View", "predicted_winner": "Germany", "reasoning": "The tactical flexibility of Germany is unmatched in this tournament."}, {"id": 6, "camp": "Old-School Fans", "predicted_winner": "Portugal", "reasoning": "It's about the badge on the front, and Portugal knows how to wear it."}, {"id": 7, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "The tactical flexibility of France is unmatched in this tournament."}, {"id": 8, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "The line movement suggests insiders know England is peaking."}, {"id": 9, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The stars are aligned for Brazil in 2026."}, {"id": 10, "camp": "Injury & Fixture Analysts", "predicted_winner": "Spain", "reasoning": "Spain benefits from extra rest days between key fixtures."}, {"id": 11, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "Man-management is perfect at France; they play as a single unit."}, {"id": 12, "camp": "Manager's View", "predicted_winner": "USA", "reasoning": "Man-management is perfect at USA; they play as a single unit."}, {"id": 13, "camp": "Data Nerds", "predicted_winner": "Argentina", "reasoning": "Expected points model heavily favors Argentina based on group stage paths."}, {"id": 14, "camp": "Superstition Camp", "predicted_winner": "Portugal", "reasoning": "The stars are aligned for Portugal in 2026."}, {"id": 15, "camp": "Odds-Makers", "predicted_winner": "Germany", "reasoning": "Implied probability based on futures markets puts Germany ahead."}, {"id": 16, "camp": "Old-School Fans", "predicted_winner": "England", "reasoning": "England has the heritage and the grit needed for the big stage."}, {"id": 17, "camp": "Manager's View", "predicted_winner": "Spain", "reasoning": "Man-management is perfect at Spain; they play as a single unit."}, {"id": 18, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "It's about the badge on the front, and Brazil knows how to wear it."}, {"id": 19, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The host curse will bypass Argentina thanks to their kit colors."}, {"id": 20, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "The tactical flexibility of Brazil is unmatched in this tournament."}, {"id": 21, "camp": "Injury & Fixture Analysts", "predicted_winner": "Uruguay", "reasoning": "Uruguay benefits from extra rest days between key fixtures."}, {"id": 22, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "The tactical flexibility of France is unmatched in this tournament."}, {"id": 23, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "With a high PPDA, Spain recovers the ball faster than any opponent."}, {"id": 24, "camp": "Old-School Fans", "predicted_winner": "England", "reasoning": "England plays proper football, none of that modern nonsense."}, {"id": 25, "camp": "Data Nerds", "predicted_winner": "Portugal", "reasoning": "Underlying metrics show Portugal dominating possession in crucial zones."}, {"id": 26, "camp": "Data Nerds", "predicted_winner": "Argentina", "reasoning": "Expected points model heavily favors Argentina based on group stage paths."}, {"id": 27, "camp": "Data Nerds", "predicted_winner": "Brazil", "reasoning": "Expected points model heavily favors Brazil based on group stage paths."}, {"id": 28, "camp": "Data Nerds", "predicted_winner": "Argentina", "reasoning": "Expected points model heavily favors Argentina based on group stage paths."}, {"id": 29, "camp": "Odds-Makers", "predicted_winner": "Portugal", "reasoning": "Value is all on Portugal given the current betting spreads."}, {"id": 30, "camp": "Old-School Fans", "predicted_winner": "Portugal", "reasoning": "It's about the badge on the front, and Portugal knows how to wear it."}, {"id": 31, "camp": "Injury & Fixture Analysts", "predicted_winner": "Portugal", "reasoning": "The altitude won't affect Portugal as much as their opponents."}, {"id": 32, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Underlying metrics show Spain dominating possession in crucial zones."}, {"id": 33, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Expected points model heavily favors Spain based on group stage paths."}, {"id": 34, "camp": "Old-School Fans", "predicted_winner": "France", "reasoning": "It's about the badge on the front, and France knows how to wear it."}, {"id": 35, "camp": "Old-School Fans", "predicted_winner": "England", "reasoning": "You can't buy the passion England brings to the pitch."}, {"id": 36, "camp": "Old-School Fans", "predicted_winner": "Uruguay", "reasoning": "Uruguay has the heritage and the grit needed for the big stage."}, {"id": 37, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "France's manager has a foolproof plan for the knockout stages."}, {"id": 38, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "Underlying metrics show France dominating possession in crucial zones."}, {"id": 39, "camp": "Old-School Fans", "predicted_winner": "USA", "reasoning": "It's about the badge on the front, and USA knows how to wear it."}, {"id": 40, "camp": "Manager's View", "predicted_winner": "Portugal", "reasoning": "The tactical flexibility of Portugal is unmatched in this tournament."}, {"id": 41, "camp": "Odds-Makers", "predicted_winner": "Brazil", "reasoning": "Implied probability based on futures markets puts Brazil ahead."}, {"id": 42, "camp": "Data Nerds", "predicted_winner": "Germany", "reasoning": "With a high PPDA, Germany recovers the ball faster than any opponent."}, {"id": 43, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "Man-management is perfect at Brazil; they play as a single unit."}, {"id": 44, "camp": "Manager's View", "predicted_winner": "USA", "reasoning": "USA's manager has a foolproof plan for the knockout stages."}, {"id": 45, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 46, "camp": "Superstition Camp", "predicted_winner": "Spain", "reasoning": "Spain won't face the dreaded third-match jinx."}, {"id": 47, "camp": "Odds-Makers", "predicted_winner": "Portugal", "reasoning": "The line movement suggests insiders know Portugal is peaking."}, {"id": 48, "camp": "Superstition Camp", "predicted_winner": "Portugal", "reasoning": "The stars are aligned for Portugal in 2026."}, {"id": 49, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "It's about the badge on the front, and Brazil knows how to wear it."}, {"id": 50, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "Expected points model heavily favors England based on group stage paths."}, {"id": 51, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Expected points model heavily favors Spain based on group stage paths."}, {"id": 52, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "You can't buy the passion Germany brings to the pitch."}, {"id": 53, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "Implied probability based on futures markets puts England ahead."}, {"id": 54, "camp": "Manager's View", "predicted_winner": "Uruguay", "reasoning": "Uruguay's manager has a foolproof plan for the knockout stages."}, {"id": 55, "camp": "Manager's View", "predicted_winner": "Argentina", "reasoning": "Squad rotation will be key, and Argentina has the deepest bench."}, {"id": 56, "camp": "Injury & Fixture Analysts", "predicted_winner": "Germany", "reasoning": "Germany has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 57, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "Squad rotation will be key, and Brazil has the deepest bench."}, {"id": 58, "camp": "Superstition Camp", "predicted_winner": "USA", "reasoning": "The stars are aligned for USA in 2026."}, {"id": 59, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "With minimal injury concerns, France arrives fully fit."}, {"id": 60, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "Brazil plays proper football, none of that modern nonsense."}, {"id": 61, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "Underlying metrics show England dominating possession in crucial zones."}, {"id": 62, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "A lunar eclipse during the final favors Argentina."}, {"id": 63, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "France's manager has a foolproof plan for the knockout stages."}, {"id": 64, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "Squad rotation will be key, and France has the deepest bench."}, {"id": 65, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "The line movement suggests insiders know France is peaking."}, {"id": 66, "camp": "Odds-Makers", "predicted_winner": "Germany", "reasoning": "The line movement suggests insiders know Germany is peaking."}, {"id": 67, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "Germany plays proper football, none of that modern nonsense."}, {"id": 68, "camp": "Odds-Makers", "predicted_winner": "Brazil", "reasoning": "Value is all on Brazil given the current betting spreads."}, {"id": 69, "camp": "Odds-Makers", "predicted_winner": "Spain", "reasoning": "Implied probability based on futures markets puts Spain ahead."}, {"id": 70, "camp": "Manager's View", "predicted_winner": "Germany", "reasoning": "Squad rotation will be key, and Germany has the deepest bench."}, {"id": 71, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "You can't buy the passion Germany brings to the pitch."}, {"id": 72, "camp": "Manager's View", "predicted_winner": "Argentina", "reasoning": "Argentina's manager has a foolproof plan for the knockout stages."}, {"id": 73, "camp": "Superstition Camp", "predicted_winner": "USA", "reasoning": "USA won't face the dreaded third-match jinx."}, {"id": 74, "camp": "Injury & Fixture Analysts", "predicted_winner": "Spain", "reasoning": "The altitude won't affect Spain as much as their opponents."}, {"id": 75, "camp": "Old-School Fans", "predicted_winner": "Argentina", "reasoning": "Argentina has the heritage and the grit needed for the big stage."}, {"id": 76, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "France leads the projected xG differential."}, {"id": 77, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 78, "camp": "Odds-Makers", "predicted_winner": "Spain", "reasoning": "Implied probability based on futures markets puts Spain ahead."}, {"id": 79, "camp": "Old-School Fans", "predicted_winner": "USA", "reasoning": "You can't buy the passion USA brings to the pitch."}, {"id": 80, "camp": "Superstition Camp", "predicted_winner": "Netherlands", "reasoning": "Netherlands won't face the dreaded third-match jinx."}, {"id": 81, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The host curse will bypass Brazil thanks to their kit colors."}, {"id": 82, "camp": "Superstition Camp", "predicted_winner": "USA", "reasoning": "The stars are aligned for USA in 2026."}, {"id": 83, "camp": "Old-School Fans", "predicted_winner": "Portugal", "reasoning": "It's about the badge on the front, and Portugal knows how to wear it."}, {"id": 84, "camp": "Superstition Camp", "predicted_winner": "USA", "reasoning": "USA won't face the dreaded third-match jinx."}, {"id": 85, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Implied probability based on futures markets puts France ahead."}, {"id": 86, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The host curse will bypass Brazil thanks to their kit colors."}, {"id": 87, "camp": "Data Nerds", "predicted_winner": "Germany", "reasoning": "With a high PPDA, Germany recovers the ball faster than any opponent."}, {"id": 88, "camp": "Data Nerds", "predicted_winner": "Germany", "reasoning": "Germany leads the projected xG differential."}, {"id": 89, "camp": "Injury & Fixture Analysts", "predicted_winner": "USA", "reasoning": "The altitude won't affect USA as much as their opponents."}, {"id": 90, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "It's about the badge on the front, and Brazil knows how to wear it."}, {"id": 91, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "The tactical flexibility of France is unmatched in this tournament."}, {"id": 92, "camp": "Injury & Fixture Analysts", "predicted_winner": "Brazil", "reasoning": "The altitude won't affect Brazil as much as their opponents."}, {"id": 93, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "Value is all on England given the current betting spreads."}, {"id": 94, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Expected points model heavily favors Spain based on group stage paths."}, {"id": 95, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "It's about the badge on the front, and Brazil knows how to wear it."}, {"id": 96, "camp": "Old-School Fans", "predicted_winner": "England", "reasoning": "You can't buy the passion England brings to the pitch."}, {"id": 97, "camp": "Manager's View", "predicted_winner": "England", "reasoning": "Man-management is perfect at England; they play as a single unit."}, {"id": 98, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The stars are aligned for Brazil in 2026."}, {"id": 99, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The host curse will bypass Argentina thanks to their kit colors."}, {"id": 100, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "Underlying metrics show England dominating possession in crucial zones."}, {"id": 101, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The stars are aligned for Brazil in 2026."}, {"id": 102, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "France leads the projected xG differential."}, {"id": 103, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "With a high PPDA, France recovers the ball faster than any opponent."}, {"id": 104, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "England leads the projected xG differential."}, {"id": 105, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "The tactical flexibility of Brazil is unmatched in this tournament."}, {"id": 106, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "Germany plays proper football, none of that modern nonsense."}, {"id": 107, "camp": "Manager's View", "predicted_winner": "Germany", "reasoning": "Squad rotation will be key, and Germany has the deepest bench."}, {"id": 108, "camp": "Old-School Fans", "predicted_winner": "England", "reasoning": "It's about the badge on the front, and England knows how to wear it."}, {"id": 109, "camp": "Old-School Fans", "predicted_winner": "Argentina", "reasoning": "Argentina has the heritage and the grit needed for the big stage."}, {"id": 110, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "Squad rotation will be key, and France has the deepest bench."}, {"id": 111, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Spain leads the projected xG differential."}, {"id": 112, "camp": "Old-School Fans", "predicted_winner": "USA", "reasoning": "USA plays proper football, none of that modern nonsense."}, {"id": 113, "camp": "Injury & Fixture Analysts", "predicted_winner": "Argentina", "reasoning": "With minimal injury concerns, Argentina arrives fully fit."}, {"id": 114, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "Brazil has the heritage and the grit needed for the big stage."}, {"id": 115, "camp": "Injury & Fixture Analysts", "predicted_winner": "Brazil", "reasoning": "Brazil has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 116, "camp": "Manager's View", "predicted_winner": "Spain", "reasoning": "Man-management is perfect at Spain; they play as a single unit."}, {"id": 117, "camp": "Odds-Makers", "predicted_winner": "Spain", "reasoning": "Value is all on Spain given the current betting spreads."}, {"id": 118, "camp": "Superstition Camp", "predicted_winner": "Netherlands", "reasoning": "The host curse will bypass Netherlands thanks to their kit colors."}, {"id": 119, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Expected points model heavily favors Spain based on group stage paths."}, {"id": 120, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The stars are aligned for Brazil in 2026."}, {"id": 121, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "France's manager has a foolproof plan for the knockout stages."}, {"id": 122, "camp": "Data Nerds", "predicted_winner": "Brazil", "reasoning": "Brazil leads the projected xG differential."}, {"id": 123, "camp": "Old-School Fans", "predicted_winner": "Argentina", "reasoning": "It's about the badge on the front, and Argentina knows how to wear it."}, {"id": 124, "camp": "Superstition Camp", "predicted_winner": "Netherlands", "reasoning": "A lunar eclipse during the final favors Netherlands."}, {"id": 125, "camp": "Injury & Fixture Analysts", "predicted_winner": "Spain", "reasoning": "Spain benefits from extra rest days between key fixtures."}, {"id": 126, "camp": "Odds-Makers", "predicted_winner": "Portugal", "reasoning": "Sharp money is heavily backing Portugal right now."}, {"id": 127, "camp": "Odds-Makers", "predicted_winner": "Argentina", "reasoning": "Value is all on Argentina given the current betting spreads."}, {"id": 128, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "With minimal injury concerns, France arrives fully fit."}, {"id": 129, "camp": "Injury & Fixture Analysts", "predicted_winner": "Brazil", "reasoning": "Brazil benefits from extra rest days between key fixtures."}, {"id": 130, "camp": "Superstition Camp", "predicted_winner": "France", "reasoning": "The host curse will bypass France thanks to their kit colors."}, {"id": 131, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "Underlying metrics show France dominating possession in crucial zones."}, {"id": 132, "camp": "Old-School Fans", "predicted_winner": "Spain", "reasoning": "Spain has the heritage and the grit needed for the big stage."}, {"id": 133, "camp": "Superstition Camp", "predicted_winner": "Spain", "reasoning": "A lunar eclipse during the final favors Spain."}, {"id": 134, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England benefits from extra rest days between key fixtures."}, {"id": 135, "camp": "Odds-Makers", "predicted_winner": "Argentina", "reasoning": "The line movement suggests insiders know Argentina is peaking."}, {"id": 136, "camp": "Odds-Makers", "predicted_winner": "Spain", "reasoning": "Value is all on Spain given the current betting spreads."}, {"id": 137, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England benefits from extra rest days between key fixtures."}, {"id": 138, "camp": "Injury & Fixture Analysts", "predicted_winner": "Spain", "reasoning": "Spain benefits from extra rest days between key fixtures."}, {"id": 139, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "With a high PPDA, France recovers the ball faster than any opponent."}, {"id": 140, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "A lunar eclipse during the final favors Brazil."}, {"id": 141, "camp": "Odds-Makers", "predicted_winner": "Brazil", "reasoning": "Sharp money is heavily backing Brazil right now."}, {"id": 142, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "You can't buy the passion Brazil brings to the pitch."}, {"id": 143, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "France benefits from extra rest days between key fixtures."}, {"id": 144, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "Germany plays proper football, none of that modern nonsense."}, {"id": 145, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 146, "camp": "Injury & Fixture Analysts", "predicted_winner": "Germany", "reasoning": "The altitude won't affect Germany as much as their opponents."}, {"id": 147, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Underlying metrics show Spain dominating possession in crucial zones."}, {"id": 148, "camp": "Old-School Fans", "predicted_winner": "Spain", "reasoning": "Spain plays proper football, none of that modern nonsense."}, {"id": 149, "camp": "Odds-Makers", "predicted_winner": "Spain", "reasoning": "The line movement suggests insiders know Spain is peaking."}, {"id": 150, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "The altitude won't affect France as much as their opponents."}, {"id": 151, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "The tactical flexibility of Brazil is unmatched in this tournament."}, {"id": 152, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "Value is all on England given the current betting spreads."}, {"id": 153, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "Value is all on England given the current betting spreads."}, {"id": 154, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 155, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The stars are aligned for Argentina in 2026."}, {"id": 156, "camp": "Manager's View", "predicted_winner": "Argentina", "reasoning": "Squad rotation will be key, and Argentina has the deepest bench."}, {"id": 157, "camp": "Data Nerds", "predicted_winner": "Argentina", "reasoning": "Expected points model heavily favors Argentina based on group stage paths."}, {"id": 158, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England benefits from extra rest days between key fixtures."}, {"id": 159, "camp": "Old-School Fans", "predicted_winner": "Spain", "reasoning": "Spain plays proper football, none of that modern nonsense."}, {"id": 160, "camp": "Old-School Fans", "predicted_winner": "France", "reasoning": "France has the heritage and the grit needed for the big stage."}, {"id": 161, "camp": "Injury & Fixture Analysts", "predicted_winner": "Germany", "reasoning": "With minimal injury concerns, Germany arrives fully fit."}, {"id": 162, "camp": "Odds-Makers", "predicted_winner": "Spain", "reasoning": "The line movement suggests insiders know Spain is peaking."}, {"id": 163, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "The host curse will bypass Germany thanks to their kit colors."}, {"id": 164, "camp": "Injury & Fixture Analysts", "predicted_winner": "Brazil", "reasoning": "The altitude won't affect Brazil as much as their opponents."}, {"id": 165, "camp": "Manager's View", "predicted_winner": "Portugal", "reasoning": "Portugal's manager has a foolproof plan for the knockout stages."}, {"id": 166, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "A lunar eclipse during the final favors Germany."}, {"id": 167, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "Squad rotation will be key, and France has the deepest bench."}, {"id": 168, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Spain leads the projected xG differential."}, {"id": 169, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "France leads the projected xG differential."}, {"id": 170, "camp": "Manager's View", "predicted_winner": "Spain", "reasoning": "The tactical flexibility of Spain is unmatched in this tournament."}, {"id": 171, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Implied probability based on futures markets puts France ahead."}, {"id": 172, "camp": "Old-School Fans", "predicted_winner": "Spain", "reasoning": "It's about the badge on the front, and Spain knows how to wear it."}, {"id": 173, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "France leads the projected xG differential."}, {"id": 174, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "France's manager has a foolproof plan for the knockout stages."}, {"id": 175, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "With a high PPDA, Spain recovers the ball faster than any opponent."}, {"id": 176, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 177, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Value is all on France given the current betting spreads."}, {"id": 178, "camp": "Manager's View", "predicted_winner": "Netherlands", "reasoning": "Squad rotation will be key, and Netherlands has the deepest bench."}, {"id": 179, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "It's about the badge on the front, and Germany knows how to wear it."}, {"id": 180, "camp": "Old-School Fans", "predicted_winner": "Uruguay", "reasoning": "It's about the badge on the front, and Uruguay knows how to wear it."}, {"id": 181, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England benefits from extra rest days between key fixtures."}, {"id": 182, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "A lunar eclipse during the final favors Germany."}, {"id": 183, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "With a high PPDA, Spain recovers the ball faster than any opponent."}, {"id": 184, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "Germany plays proper football, none of that modern nonsense."}, {"id": 185, "camp": "Manager's View", "predicted_winner": "Portugal", "reasoning": "Man-management is perfect at Portugal; they play as a single unit."}, {"id": 186, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The stars are aligned for Argentina in 2026."}, {"id": 187, "camp": "Odds-Makers", "predicted_winner": "Netherlands", "reasoning": "Sharp money is heavily backing Netherlands right now."}, {"id": 188, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "The tactical flexibility of France is unmatched in this tournament."}, {"id": 189, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "Implied probability based on futures markets puts England ahead."}, {"id": 190, "camp": "Old-School Fans", "predicted_winner": "Argentina", "reasoning": "It's about the badge on the front, and Argentina knows how to wear it."}, {"id": 191, "camp": "Manager's View", "predicted_winner": "Netherlands", "reasoning": "The tactical flexibility of Netherlands is unmatched in this tournament."}, {"id": 192, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "Underlying metrics show France dominating possession in crucial zones."}, {"id": 193, "camp": "Data Nerds", "predicted_winner": "Argentina", "reasoning": "Underlying metrics show Argentina dominating possession in crucial zones."}, {"id": 194, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "The host curse will bypass Germany thanks to their kit colors."}, {"id": 195, "camp": "Manager's View", "predicted_winner": "Spain", "reasoning": "Squad rotation will be key, and Spain has the deepest bench."}, {"id": 196, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The host curse will bypass Brazil thanks to their kit colors."}, {"id": 197, "camp": "Old-School Fans", "predicted_winner": "Uruguay", "reasoning": "Uruguay plays proper football, none of that modern nonsense."}, {"id": 198, "camp": "Superstition Camp", "predicted_winner": "Spain", "reasoning": "The stars are aligned for Spain in 2026."}, {"id": 199, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "With a high PPDA, England recovers the ball faster than any opponent."}, {"id": 200, "camp": "Data Nerds", "predicted_winner": "Brazil", "reasoning": "Brazil leads the projected xG differential."}, {"id": 201, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "Germany won't face the dreaded third-match jinx."}, {"id": 202, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Sharp money is heavily backing France right now."}, {"id": 203, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "The host curse will bypass Germany thanks to their kit colors."}, {"id": 204, "camp": "Old-School Fans", "predicted_winner": "England", "reasoning": "It's about the badge on the front, and England knows how to wear it."}, {"id": 205, "camp": "Data Nerds", "predicted_winner": "Germany", "reasoning": "Germany leads the projected xG differential."}, {"id": 206, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "Squad rotation will be key, and Brazil has the deepest bench."}, {"id": 207, "camp": "Manager's View", "predicted_winner": "Portugal", "reasoning": "Squad rotation will be key, and Portugal has the deepest bench."}, {"id": 208, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Sharp money is heavily backing France right now."}, {"id": 209, "camp": "Odds-Makers", "predicted_winner": "Argentina", "reasoning": "Value is all on Argentina given the current betting spreads."}, {"id": 210, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "With minimal injury concerns, England arrives fully fit."}, {"id": 211, "camp": "Old-School Fans", "predicted_winner": "Argentina", "reasoning": "It's about the badge on the front, and Argentina knows how to wear it."}, {"id": 212, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The stars are aligned for Argentina in 2026."}, {"id": 213, "camp": "Odds-Makers", "predicted_winner": "Netherlands", "reasoning": "Sharp money is heavily backing Netherlands right now."}, {"id": 214, "camp": "Old-School Fans", "predicted_winner": "France", "reasoning": "France plays proper football, none of that modern nonsense."}, {"id": 215, "camp": "Data Nerds", "predicted_winner": "Brazil", "reasoning": "Expected points model heavily favors Brazil based on group stage paths."}, {"id": 216, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "France benefits from extra rest days between key fixtures."}, {"id": 217, "camp": "Injury & Fixture Analysts", "predicted_winner": "Portugal", "reasoning": "Portugal has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 218, "camp": "Manager's View", "predicted_winner": "Netherlands", "reasoning": "Squad rotation will be key, and Netherlands has the deepest bench."}, {"id": 219, "camp": "Data Nerds", "predicted_winner": "Argentina", "reasoning": "Expected points model heavily favors Argentina based on group stage paths."}, {"id": 220, "camp": "Injury & Fixture Analysts", "predicted_winner": "Brazil", "reasoning": "Brazil has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 221, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The stars are aligned for Argentina in 2026."}, {"id": 222, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "Germany has the heritage and the grit needed for the big stage."}, {"id": 223, "camp": "Old-School Fans", "predicted_winner": "Argentina", "reasoning": "You can't buy the passion Argentina brings to the pitch."}, {"id": 224, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "France benefits from extra rest days between key fixtures."}, {"id": 225, "camp": "Old-School Fans", "predicted_winner": "Spain", "reasoning": "It's about the badge on the front, and Spain knows how to wear it."}, {"id": 226, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Implied probability based on futures markets puts France ahead."}, {"id": 227, "camp": "Data Nerds", "predicted_winner": "Germany", "reasoning": "Germany leads the projected xG differential."}, {"id": 228, "camp": "Injury & Fixture Analysts", "predicted_winner": "Portugal", "reasoning": "With minimal injury concerns, Portugal arrives fully fit."}, {"id": 229, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England benefits from extra rest days between key fixtures."}, {"id": 230, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "The tactical flexibility of Brazil is unmatched in this tournament."}, {"id": 231, "camp": "Manager's View", "predicted_winner": "Germany", "reasoning": "The tactical flexibility of Germany is unmatched in this tournament."}, {"id": 232, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "It's about the badge on the front, and Brazil knows how to wear it."}, {"id": 233, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "You can't buy the passion Brazil brings to the pitch."}, {"id": 234, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "With minimal injury concerns, France arrives fully fit."}, {"id": 235, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "Underlying metrics show France dominating possession in crucial zones."}, {"id": 236, "camp": "Manager's View", "predicted_winner": "Argentina", "reasoning": "Argentina's manager has a foolproof plan for the knockout stages."}, {"id": 237, "camp": "Old-School Fans", "predicted_winner": "Portugal", "reasoning": "Portugal has the heritage and the grit needed for the big stage."}, {"id": 238, "camp": "Odds-Makers", "predicted_winner": "Spain", "reasoning": "The line movement suggests insiders know Spain is peaking."}, {"id": 239, "camp": "Data Nerds", "predicted_winner": "Netherlands", "reasoning": "With a high PPDA, Netherlands recovers the ball faster than any opponent."}, {"id": 240, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The stars are aligned for Brazil in 2026."}, {"id": 241, "camp": "Superstition Camp", "predicted_winner": "France", "reasoning": "The stars are aligned for France in 2026."}, {"id": 242, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Underlying metrics show Spain dominating possession in crucial zones."}, {"id": 243, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "You can't buy the passion Brazil brings to the pitch."}, {"id": 244, "camp": "Superstition Camp", "predicted_winner": "Spain", "reasoning": "The host curse will bypass Spain thanks to their kit colors."}, {"id": 245, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "Germany won't face the dreaded third-match jinx."}, {"id": 246, "camp": "Data Nerds", "predicted_winner": "Brazil", "reasoning": "With a high PPDA, Brazil recovers the ball faster than any opponent."}, {"id": 247, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The host curse will bypass Argentina thanks to their kit colors."}, {"id": 248, "camp": "Data Nerds", "predicted_winner": "Germany", "reasoning": "With a high PPDA, Germany recovers the ball faster than any opponent."}, {"id": 249, "camp": "Old-School Fans", "predicted_winner": "England", "reasoning": "It's about the badge on the front, and England knows how to wear it."}, {"id": 250, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Implied probability based on futures markets puts France ahead."}, {"id": 251, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "Underlying metrics show England dominating possession in crucial zones."}, {"id": 252, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "A lunar eclipse during the final favors Argentina."}, {"id": 253, "camp": "Odds-Makers", "predicted_winner": "Brazil", "reasoning": "Value is all on Brazil given the current betting spreads."}, {"id": 254, "camp": "Odds-Makers", "predicted_winner": "Argentina", "reasoning": "Value is all on Argentina given the current betting spreads."}, {"id": 255, "camp": "Old-School Fans", "predicted_winner": "England", "reasoning": "You can't buy the passion England brings to the pitch."}, {"id": 256, "camp": "Odds-Makers", "predicted_winner": "Spain", "reasoning": "Implied probability based on futures markets puts Spain ahead."}, {"id": 257, "camp": "Manager's View", "predicted_winner": "Netherlands", "reasoning": "The tactical flexibility of Netherlands is unmatched in this tournament."}, {"id": 258, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "Implied probability based on futures markets puts England ahead."}, {"id": 259, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "A lunar eclipse during the final favors Brazil."}, {"id": 260, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "France has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 261, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "Argentina won't face the dreaded third-match jinx."}, {"id": 262, "camp": "Manager's View", "predicted_winner": "Germany", "reasoning": "Squad rotation will be key, and Germany has the deepest bench."}, {"id": 263, "camp": "Data Nerds", "predicted_winner": "Brazil", "reasoning": "With a high PPDA, Brazil recovers the ball faster than any opponent."}, {"id": 264, "camp": "Manager's View", "predicted_winner": "Netherlands", "reasoning": "Man-management is perfect at Netherlands; they play as a single unit."}, {"id": 265, "camp": "Old-School Fans", "predicted_winner": "Spain", "reasoning": "Spain has the heritage and the grit needed for the big stage."}, {"id": 266, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Expected points model heavily favors Spain based on group stage paths."}, {"id": 267, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "Man-management is perfect at France; they play as a single unit."}, {"id": 268, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The host curse will bypass Argentina thanks to their kit colors."}, {"id": 269, "camp": "Injury & Fixture Analysts", "predicted_winner": "Germany", "reasoning": "Germany has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 270, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 271, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The host curse will bypass Brazil thanks to their kit colors."}, {"id": 272, "camp": "Injury & Fixture Analysts", "predicted_winner": "Portugal", "reasoning": "Portugal has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 273, "camp": "Superstition Camp", "predicted_winner": "USA", "reasoning": "USA won't face the dreaded third-match jinx."}, {"id": 274, "camp": "Data Nerds", "predicted_winner": "Argentina", "reasoning": "Argentina leads the projected xG differential."}, {"id": 275, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "With minimal injury concerns, France arrives fully fit."}, {"id": 276, "camp": "Manager's View", "predicted_winner": "England", "reasoning": "Squad rotation will be key, and England has the deepest bench."}, {"id": 277, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "Implied probability based on futures markets puts England ahead."}, {"id": 278, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Spain leads the projected xG differential."}, {"id": 279, "camp": "Superstition Camp", "predicted_winner": "Netherlands", "reasoning": "A lunar eclipse during the final favors Netherlands."}, {"id": 280, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "Value is all on England given the current betting spreads."}, {"id": 281, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The stars are aligned for Argentina in 2026."}, {"id": 282, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "Germany has the heritage and the grit needed for the big stage."}, {"id": 283, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "France leads the projected xG differential."}, {"id": 284, "camp": "Odds-Makers", "predicted_winner": "Netherlands", "reasoning": "Implied probability based on futures markets puts Netherlands ahead."}, {"id": 285, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "A lunar eclipse during the final favors Brazil."}, {"id": 286, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "It's about the badge on the front, and Germany knows how to wear it."}, {"id": 287, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "Squad rotation will be key, and France has the deepest bench."}, {"id": 288, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "The host curse will bypass Germany thanks to their kit colors."}, {"id": 289, "camp": "Superstition Camp", "predicted_winner": "Uruguay", "reasoning": "The stars are aligned for Uruguay in 2026."}, {"id": 290, "camp": "Old-School Fans", "predicted_winner": "France", "reasoning": "It's about the badge on the front, and France knows how to wear it."}, {"id": 291, "camp": "Old-School Fans", "predicted_winner": "Spain", "reasoning": "It's about the badge on the front, and Spain knows how to wear it."}, {"id": 292, "camp": "Old-School Fans", "predicted_winner": "Argentina", "reasoning": "Argentina plays proper football, none of that modern nonsense."}, {"id": 293, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Underlying metrics show Spain dominating possession in crucial zones."}, {"id": 294, "camp": "Odds-Makers", "predicted_winner": "Brazil", "reasoning": "Implied probability based on futures markets puts Brazil ahead."}, {"id": 295, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "Underlying metrics show France dominating possession in crucial zones."}, {"id": 296, "camp": "Injury & Fixture Analysts", "predicted_winner": "Netherlands", "reasoning": "Netherlands benefits from extra rest days between key fixtures."}, {"id": 297, "camp": "Old-School Fans", "predicted_winner": "Uruguay", "reasoning": "Uruguay has the heritage and the grit needed for the big stage."}, {"id": 298, "camp": "Injury & Fixture Analysts", "predicted_winner": "Portugal", "reasoning": "The altitude won't affect Portugal as much as their opponents."}, {"id": 299, "camp": "Old-School Fans", "predicted_winner": "Spain", "reasoning": "It's about the badge on the front, and Spain knows how to wear it."}, {"id": 300, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Implied probability based on futures markets puts France ahead."}, {"id": 301, "camp": "Data Nerds", "predicted_winner": "Brazil", "reasoning": "With a high PPDA, Brazil recovers the ball faster than any opponent."}, {"id": 302, "camp": "Manager's View", "predicted_winner": "England", "reasoning": "Squad rotation will be key, and England has the deepest bench."}, {"id": 303, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The stars are aligned for Brazil in 2026."}, {"id": 304, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "Brazil plays proper football, none of that modern nonsense."}, {"id": 305, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "Underlying metrics show France dominating possession in crucial zones."}, {"id": 306, "camp": "Injury & Fixture Analysts", "predicted_winner": "Germany", "reasoning": "Germany benefits from extra rest days between key fixtures."}, {"id": 307, "camp": "Injury & Fixture Analysts", "predicted_winner": "Portugal", "reasoning": "With minimal injury concerns, Portugal arrives fully fit."}, {"id": 308, "camp": "Injury & Fixture Analysts", "predicted_winner": "Argentina", "reasoning": "Argentina has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 309, "camp": "Data Nerds", "predicted_winner": "Brazil", "reasoning": "Expected points model heavily favors Brazil based on group stage paths."}, {"id": 310, "camp": "Injury & Fixture Analysts", "predicted_winner": "Portugal", "reasoning": "Portugal benefits from extra rest days between key fixtures."}, {"id": 311, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Implied probability based on futures markets puts France ahead."}, {"id": 312, "camp": "Manager's View", "predicted_winner": "USA", "reasoning": "Man-management is perfect at USA; they play as a single unit."}, {"id": 313, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 314, "camp": "Superstition Camp", "predicted_winner": "France", "reasoning": "The stars are aligned for France in 2026."}, {"id": 315, "camp": "Data Nerds", "predicted_winner": "Argentina", "reasoning": "Underlying metrics show Argentina dominating possession in crucial zones."}, {"id": 316, "camp": "Injury & Fixture Analysts", "predicted_winner": "Brazil", "reasoning": "With minimal injury concerns, Brazil arrives fully fit."}, {"id": 317, "camp": "Manager's View", "predicted_winner": "England", "reasoning": "Man-management is perfect at England; they play as a single unit."}, {"id": 318, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "A lunar eclipse during the final favors Argentina."}, {"id": 319, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "With a high PPDA, England recovers the ball faster than any opponent."}, {"id": 320, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "A lunar eclipse during the final favors Argentina."}, {"id": 321, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "Argentina won't face the dreaded third-match jinx."}, {"id": 322, "camp": "Superstition Camp", "predicted_winner": "Portugal", "reasoning": "Portugal won't face the dreaded third-match jinx."}, {"id": 323, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 324, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "France benefits from extra rest days between key fixtures."}, {"id": 325, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "Man-management is perfect at Brazil; they play as a single unit."}, {"id": 326, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "France leads the projected xG differential."}, {"id": 327, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "Squad rotation will be key, and France has the deepest bench."}, {"id": 328, "camp": "Manager's View", "predicted_winner": "Germany", "reasoning": "The tactical flexibility of Germany is unmatched in this tournament."}, {"id": 329, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "Expected points model heavily favors France based on group stage paths."}, {"id": 330, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "The altitude won't affect France as much as their opponents."}, {"id": 331, "camp": "Odds-Makers", "predicted_winner": "Uruguay", "reasoning": "Value is all on Uruguay given the current betting spreads."}, {"id": 332, "camp": "Injury & Fixture Analysts", "predicted_winner": "Germany", "reasoning": "Germany benefits from extra rest days between key fixtures."}, {"id": 333, "camp": "Old-School Fans", "predicted_winner": "Spain", "reasoning": "It's about the badge on the front, and Spain knows how to wear it."}, {"id": 334, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "France benefits from extra rest days between key fixtures."}, {"id": 335, "camp": "Odds-Makers", "predicted_winner": "Spain", "reasoning": "Implied probability based on futures markets puts Spain ahead."}, {"id": 336, "camp": "Injury & Fixture Analysts", "predicted_winner": "Germany", "reasoning": "Germany has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 337, "camp": "Manager's View", "predicted_winner": "Portugal", "reasoning": "Man-management is perfect at Portugal; they play as a single unit."}, {"id": 338, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Expected points model heavily favors Spain based on group stage paths."}, {"id": 339, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "With minimal injury concerns, France arrives fully fit."}, {"id": 340, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "A lunar eclipse during the final favors Brazil."}, {"id": 341, "camp": "Odds-Makers", "predicted_winner": "Germany", "reasoning": "Implied probability based on futures markets puts Germany ahead."}, {"id": 342, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "The host curse will bypass Germany thanks to their kit colors."}, {"id": 343, "camp": "Odds-Makers", "predicted_winner": "Netherlands", "reasoning": "Implied probability based on futures markets puts Netherlands ahead."}, {"id": 344, "camp": "Old-School Fans", "predicted_winner": "USA", "reasoning": "USA plays proper football, none of that modern nonsense."}, {"id": 345, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "Man-management is perfect at Brazil; they play as a single unit."}, {"id": 346, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "It's about the badge on the front, and Germany knows how to wear it."}, {"id": 347, "camp": "Data Nerds", "predicted_winner": "Argentina", "reasoning": "Expected points model heavily favors Argentina based on group stage paths."}, {"id": 348, "camp": "Odds-Makers", "predicted_winner": "Brazil", "reasoning": "Value is all on Brazil given the current betting spreads."}, {"id": 349, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "Value is all on England given the current betting spreads."}, {"id": 350, "camp": "Superstition Camp", "predicted_winner": "England", "reasoning": "England won't face the dreaded third-match jinx."}, {"id": 351, "camp": "Odds-Makers", "predicted_winner": "Argentina", "reasoning": "Implied probability based on futures markets puts Argentina ahead."}, {"id": 352, "camp": "Injury & Fixture Analysts", "predicted_winner": "Netherlands", "reasoning": "The altitude won't affect Netherlands as much as their opponents."}, {"id": 353, "camp": "Manager's View", "predicted_winner": "Portugal", "reasoning": "Man-management is perfect at Portugal; they play as a single unit."}, {"id": 354, "camp": "Injury & Fixture Analysts", "predicted_winner": "USA", "reasoning": "The altitude won't affect USA as much as their opponents."}, {"id": 355, "camp": "Injury & Fixture Analysts", "predicted_winner": "Netherlands", "reasoning": "Netherlands has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 356, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "The altitude won't affect France as much as their opponents."}, {"id": 357, "camp": "Old-School Fans", "predicted_winner": "Argentina", "reasoning": "It's about the badge on the front, and Argentina knows how to wear it."}, {"id": 358, "camp": "Data Nerds", "predicted_winner": "Portugal", "reasoning": "With a high PPDA, Portugal recovers the ball faster than any opponent."}, {"id": 359, "camp": "Superstition Camp", "predicted_winner": "Uruguay", "reasoning": "A lunar eclipse during the final favors Uruguay."}, {"id": 360, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The stars are aligned for Brazil in 2026."}, {"id": 361, "camp": "Manager's View", "predicted_winner": "Portugal", "reasoning": "The tactical flexibility of Portugal is unmatched in this tournament."}, {"id": 362, "camp": "Old-School Fans", "predicted_winner": "Netherlands", "reasoning": "Netherlands plays proper football, none of that modern nonsense."}, {"id": 363, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "Expected points model heavily favors Spain based on group stage paths."}, {"id": 364, "camp": "Manager's View", "predicted_winner": "Spain", "reasoning": "The tactical flexibility of Spain is unmatched in this tournament."}, {"id": 365, "camp": "Manager's View", "predicted_winner": "England", "reasoning": "Man-management is perfect at England; they play as a single unit."}, {"id": 366, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Implied probability based on futures markets puts France ahead."}, {"id": 367, "camp": "Data Nerds", "predicted_winner": "Brazil", "reasoning": "Underlying metrics show Brazil dominating possession in crucial zones."}, {"id": 368, "camp": "Data Nerds", "predicted_winner": "France", "reasoning": "With a high PPDA, France recovers the ball faster than any opponent."}, {"id": 369, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "The altitude won't affect England as much as their opponents."}, {"id": 370, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "France benefits from extra rest days between key fixtures."}, {"id": 371, "camp": "Data Nerds", "predicted_winner": "Brazil", "reasoning": "Expected points model heavily favors Brazil based on group stage paths."}, {"id": 372, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "It's about the badge on the front, and Germany knows how to wear it."}, {"id": 373, "camp": "Superstition Camp", "predicted_winner": "England", "reasoning": "England won't face the dreaded third-match jinx."}, {"id": 374, "camp": "Injury & Fixture Analysts", "predicted_winner": "Germany", "reasoning": "With minimal injury concerns, Germany arrives fully fit."}, {"id": 375, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The stars are aligned for Argentina in 2026."}, {"id": 376, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The stars are aligned for Argentina in 2026."}, {"id": 377, "camp": "Injury & Fixture Analysts", "predicted_winner": "Brazil", "reasoning": "Brazil benefits from extra rest days between key fixtures."}, {"id": 378, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "Underlying metrics show England dominating possession in crucial zones."}, {"id": 379, "camp": "Manager's View", "predicted_winner": "Spain", "reasoning": "The tactical flexibility of Spain is unmatched in this tournament."}, {"id": 380, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "Underlying metrics show England dominating possession in crucial zones."}, {"id": 381, "camp": "Manager's View", "predicted_winner": "Portugal", "reasoning": "Man-management is perfect at Portugal; they play as a single unit."}, {"id": 382, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "Expected points model heavily favors England based on group stage paths."}, {"id": 383, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The host curse will bypass Argentina thanks to their kit colors."}, {"id": 384, "camp": "Old-School Fans", "predicted_winner": "England", "reasoning": "It's about the badge on the front, and England knows how to wear it."}, {"id": 385, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "Expected points model heavily favors England based on group stage paths."}, {"id": 386, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "With a high PPDA, Spain recovers the ball faster than any opponent."}, {"id": 387, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "A lunar eclipse during the final favors Argentina."}, {"id": 388, "camp": "Manager's View", "predicted_winner": "Spain", "reasoning": "Man-management is perfect at Spain; they play as a single unit."}, {"id": 389, "camp": "Old-School Fans", "predicted_winner": "Netherlands", "reasoning": "It's about the badge on the front, and Netherlands knows how to wear it."}, {"id": 390, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "France's manager has a foolproof plan for the knockout stages."}, {"id": 391, "camp": "Superstition Camp", "predicted_winner": "Portugal", "reasoning": "A lunar eclipse during the final favors Portugal."}, {"id": 392, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "Brazil's manager has a foolproof plan for the knockout stages."}, {"id": 393, "camp": "Data Nerds", "predicted_winner": "Germany", "reasoning": "With a high PPDA, Germany recovers the ball faster than any opponent."}, {"id": 394, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The host curse will bypass Argentina thanks to their kit colors."}, {"id": 395, "camp": "Superstition Camp", "predicted_winner": "USA", "reasoning": "The stars are aligned for USA in 2026."}, {"id": 396, "camp": "Odds-Makers", "predicted_winner": "Argentina", "reasoning": "Sharp money is heavily backing Argentina right now."}, {"id": 397, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "You can't buy the passion Brazil brings to the pitch."}, {"id": 398, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "The stars are aligned for Germany in 2026."}, {"id": 399, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "The altitude won't affect France as much as their opponents."}, {"id": 400, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "England leads the projected xG differential."}, {"id": 401, "camp": "Data Nerds", "predicted_winner": "Portugal", "reasoning": "Expected points model heavily favors Portugal based on group stage paths."}, {"id": 402, "camp": "Manager's View", "predicted_winner": "Germany", "reasoning": "Germany's manager has a foolproof plan for the knockout stages."}, {"id": 403, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "The host curse will bypass Germany thanks to their kit colors."}, {"id": 404, "camp": "Data Nerds", "predicted_winner": "Brazil", "reasoning": "Expected points model heavily favors Brazil based on group stage paths."}, {"id": 405, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "France benefits from extra rest days between key fixtures."}, {"id": 406, "camp": "Odds-Makers", "predicted_winner": "USA", "reasoning": "Implied probability based on futures markets puts USA ahead."}, {"id": 407, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Value is all on France given the current betting spreads."}, {"id": 408, "camp": "Injury & Fixture Analysts", "predicted_winner": "Portugal", "reasoning": "Portugal benefits from extra rest days between key fixtures."}, {"id": 409, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 410, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "The altitude won't affect France as much as their opponents."}, {"id": 411, "camp": "Manager's View", "predicted_winner": "England", "reasoning": "Man-management is perfect at England; they play as a single unit."}, {"id": 412, "camp": "Manager's View", "predicted_winner": "Germany", "reasoning": "Man-management is perfect at Germany; they play as a single unit."}, {"id": 413, "camp": "Superstition Camp", "predicted_winner": "Portugal", "reasoning": "A lunar eclipse during the final favors Portugal."}, {"id": 414, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "A lunar eclipse during the final favors Brazil."}, {"id": 415, "camp": "Manager's View", "predicted_winner": "Netherlands", "reasoning": "Netherlands's manager has a foolproof plan for the knockout stages."}, {"id": 416, "camp": "Injury & Fixture Analysts", "predicted_winner": "Netherlands", "reasoning": "The altitude won't affect Netherlands as much as their opponents."}, {"id": 417, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Sharp money is heavily backing France right now."}, {"id": 418, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "France's manager has a foolproof plan for the knockout stages."}, {"id": 419, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The stars are aligned for Argentina in 2026."}, {"id": 420, "camp": "Old-School Fans", "predicted_winner": "England", "reasoning": "It's about the badge on the front, and England knows how to wear it."}, {"id": 421, "camp": "Odds-Makers", "predicted_winner": "Spain", "reasoning": "Value is all on Spain given the current betting spreads."}, {"id": 422, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "A lunar eclipse during the final favors Argentina."}, {"id": 423, "camp": "Injury & Fixture Analysts", "predicted_winner": "Germany", "reasoning": "The altitude won't affect Germany as much as their opponents."}, {"id": 424, "camp": "Manager's View", "predicted_winner": "England", "reasoning": "England's manager has a foolproof plan for the knockout stages."}, {"id": 425, "camp": "Superstition Camp", "predicted_winner": "Portugal", "reasoning": "The host curse will bypass Portugal thanks to their kit colors."}, {"id": 426, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "With minimal injury concerns, France arrives fully fit."}, {"id": 427, "camp": "Data Nerds", "predicted_winner": "Spain", "reasoning": "With a high PPDA, Spain recovers the ball faster than any opponent."}, {"id": 428, "camp": "Old-School Fans", "predicted_winner": "Uruguay", "reasoning": "You can't buy the passion Uruguay brings to the pitch."}, {"id": 429, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Sharp money is heavily backing France right now."}, {"id": 430, "camp": "Manager's View", "predicted_winner": "Spain", "reasoning": "Squad rotation will be key, and Spain has the deepest bench."}, {"id": 431, "camp": "Injury & Fixture Analysts", "predicted_winner": "Brazil", "reasoning": "With minimal injury concerns, Brazil arrives fully fit."}, {"id": 432, "camp": "Superstition Camp", "predicted_winner": "Netherlands", "reasoning": "The host curse will bypass Netherlands thanks to their kit colors."}, {"id": 433, "camp": "Superstition Camp", "predicted_winner": "France", "reasoning": "The stars are aligned for France in 2026."}, {"id": 434, "camp": "Superstition Camp", "predicted_winner": "Spain", "reasoning": "A lunar eclipse during the final favors Spain."}, {"id": 435, "camp": "Manager's View", "predicted_winner": "Netherlands", "reasoning": "Man-management is perfect at Netherlands; they play as a single unit."}, {"id": 436, "camp": "Old-School Fans", "predicted_winner": "USA", "reasoning": "It's about the badge on the front, and USA knows how to wear it."}, {"id": 437, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "England has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 438, "camp": "Old-School Fans", "predicted_winner": "France", "reasoning": "France plays proper football, none of that modern nonsense."}, {"id": 439, "camp": "Manager's View", "predicted_winner": "England", "reasoning": "The tactical flexibility of England is unmatched in this tournament."}, {"id": 440, "camp": "Old-School Fans", "predicted_winner": "USA", "reasoning": "It's about the badge on the front, and USA knows how to wear it."}, {"id": 441, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The stars are aligned for Argentina in 2026."}, {"id": 442, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "With a high PPDA, England recovers the ball faster than any opponent."}, {"id": 443, "camp": "Superstition Camp", "predicted_winner": "Portugal", "reasoning": "The stars are aligned for Portugal in 2026."}, {"id": 444, "camp": "Manager's View", "predicted_winner": "Germany", "reasoning": "Squad rotation will be key, and Germany has the deepest bench."}, {"id": 445, "camp": "Manager's View", "predicted_winner": "Spain", "reasoning": "Man-management is perfect at Spain; they play as a single unit."}, {"id": 446, "camp": "Odds-Makers", "predicted_winner": "USA", "reasoning": "The line movement suggests insiders know USA is peaking."}, {"id": 447, "camp": "Manager's View", "predicted_winner": "Spain", "reasoning": "Man-management is perfect at Spain; they play as a single unit."}, {"id": 448, "camp": "Injury & Fixture Analysts", "predicted_winner": "England", "reasoning": "With minimal injury concerns, England arrives fully fit."}, {"id": 449, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "A lunar eclipse during the final favors Argentina."}, {"id": 450, "camp": "Manager's View", "predicted_winner": "France", "reasoning": "Squad rotation will be key, and France has the deepest bench."}, {"id": 451, "camp": "Old-School Fans", "predicted_winner": "Uruguay", "reasoning": "You can't buy the passion Uruguay brings to the pitch."}, {"id": 452, "camp": "Data Nerds", "predicted_winner": "USA", "reasoning": "USA leads the projected xG differential."}, {"id": 453, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "Brazil's manager has a foolproof plan for the knockout stages."}, {"id": 454, "camp": "Injury & Fixture Analysts", "predicted_winner": "Portugal", "reasoning": "Portugal benefits from extra rest days between key fixtures."}, {"id": 455, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The stars are aligned for Brazil in 2026."}, {"id": 456, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The host curse will bypass Brazil thanks to their kit colors."}, {"id": 457, "camp": "Superstition Camp", "predicted_winner": "Portugal", "reasoning": "The host curse will bypass Portugal thanks to their kit colors."}, {"id": 458, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "Expected points model heavily favors England based on group stage paths."}, {"id": 459, "camp": "Injury & Fixture Analysts", "predicted_winner": "Brazil", "reasoning": "Brazil has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 460, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "The line movement suggests insiders know England is peaking."}, {"id": 461, "camp": "Manager's View", "predicted_winner": "Brazil", "reasoning": "Brazil's manager has a foolproof plan for the knockout stages."}, {"id": 462, "camp": "Data Nerds", "predicted_winner": "Germany", "reasoning": "With a high PPDA, Germany recovers the ball faster than any opponent."}, {"id": 463, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "Value is all on England given the current betting spreads."}, {"id": 464, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "Argentina won't face the dreaded third-match jinx."}, {"id": 465, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "France has the most favorable travel schedule across the US/Mexico/Canada."}, {"id": 466, "camp": "Data Nerds", "predicted_winner": "Uruguay", "reasoning": "With a high PPDA, Uruguay recovers the ball faster than any opponent."}, {"id": 467, "camp": "Injury & Fixture Analysts", "predicted_winner": "Brazil", "reasoning": "With minimal injury concerns, Brazil arrives fully fit."}, {"id": 468, "camp": "Data Nerds", "predicted_winner": "England", "reasoning": "With a high PPDA, England recovers the ball faster than any opponent."}, {"id": 469, "camp": "Injury & Fixture Analysts", "predicted_winner": "Brazil", "reasoning": "Brazil benefits from extra rest days between key fixtures."}, {"id": 470, "camp": "Superstition Camp", "predicted_winner": "Germany", "reasoning": "Germany won't face the dreaded third-match jinx."}, {"id": 471, "camp": "Injury & Fixture Analysts", "predicted_winner": "Portugal", "reasoning": "The altitude won't affect Portugal as much as their opponents."}, {"id": 472, "camp": "Odds-Makers", "predicted_winner": "Spain", "reasoning": "The line movement suggests insiders know Spain is peaking."}, {"id": 473, "camp": "Data Nerds", "predicted_winner": "Portugal", "reasoning": "Portugal leads the projected xG differential."}, {"id": 474, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "Implied probability based on futures markets puts France ahead."}, {"id": 475, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "It's about the badge on the front, and Germany knows how to wear it."}, {"id": 476, "camp": "Superstition Camp", "predicted_winner": "Brazil", "reasoning": "The stars are aligned for Brazil in 2026."}, {"id": 477, "camp": "Odds-Makers", "predicted_winner": "France", "reasoning": "The line movement suggests insiders know France is peaking."}, {"id": 478, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "You can't buy the passion Germany brings to the pitch."}, {"id": 479, "camp": "Odds-Makers", "predicted_winner": "England", "reasoning": "Value is all on England given the current betting spreads."}, {"id": 480, "camp": "Data Nerds", "predicted_winner": "Portugal", "reasoning": "Underlying metrics show Portugal dominating possession in crucial zones."}, {"id": 481, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The host curse will bypass Argentina thanks to their kit colors."}, {"id": 482, "camp": "Data Nerds", "predicted_winner": "Portugal", "reasoning": "Expected points model heavily favors Portugal based on group stage paths."}, {"id": 483, "camp": "Odds-Makers", "predicted_winner": "Germany", "reasoning": "Sharp money is heavily backing Germany right now."}, {"id": 484, "camp": "Old-School Fans", "predicted_winner": "Uruguay", "reasoning": "Uruguay has the heritage and the grit needed for the big stage."}, {"id": 485, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "It's about the badge on the front, and Germany knows how to wear it."}, {"id": 486, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "It's about the badge on the front, and Germany knows how to wear it."}, {"id": 487, "camp": "Manager's View", "predicted_winner": "Spain", "reasoning": "Spain's manager has a foolproof plan for the knockout stages."}, {"id": 488, "camp": "Odds-Makers", "predicted_winner": "USA", "reasoning": "Value is all on USA given the current betting spreads."}, {"id": 489, "camp": "Data Nerds", "predicted_winner": "Portugal", "reasoning": "Expected points model heavily favors Portugal based on group stage paths."}, {"id": 490, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "A lunar eclipse during the final favors Argentina."}, {"id": 491, "camp": "Old-School Fans", "predicted_winner": "Brazil", "reasoning": "It's about the badge on the front, and Brazil knows how to wear it."}, {"id": 492, "camp": "Superstition Camp", "predicted_winner": "Portugal", "reasoning": "A lunar eclipse during the final favors Portugal."}, {"id": 493, "camp": "Superstition Camp", "predicted_winner": "Argentina", "reasoning": "The stars are aligned for Argentina in 2026."}, {"id": 494, "camp": "Manager's View", "predicted_winner": "England", "reasoning": "Man-management is perfect at England; they play as a single unit."}, {"id": 495, "camp": "Odds-Makers", "predicted_winner": "Brazil", "reasoning": "Implied probability based on futures markets puts Brazil ahead."}, {"id": 496, "camp": "Old-School Fans", "predicted_winner": "Spain", "reasoning": "It's about the badge on the front, and Spain knows how to wear it."}, {"id": 497, "camp": "Data Nerds", "predicted_winner": "Argentina", "reasoning": "With a high PPDA, Argentina recovers the ball faster than any opponent."}, {"id": 498, "camp": "Injury & Fixture Analysts", "predicted_winner": "France", "reasoning": "With minimal injury concerns, France arrives fully fit."}, {"id": 499, "camp": "Injury & Fixture Analysts", "predicted_winner": "Spain", "reasoning": "With minimal injury concerns, Spain arrives fully fit."}, {"id": 500, "camp": "Old-School Fans", "predicted_winner": "Germany", "reasoning": "Germany plays proper football, none of that modern nonsense."}];
+<main>
+  <!-- 3D scene -->
+  <div id="scene-container"></div>
 
-        // State
-        let processedAgents = 0;
-        const totalAgents = agentsData.length;
-        const results = {};
-        const campResults = {};
+  <!-- scene controls -->
+  <div id="scene-hint" data-i18n="explore.hint">Drag to orbit · Scroll to zoom · Click a body to inspect</div>
 
-        // DOM Elements
-        const gridContainer = document.getElementById('agentGrid');
-        const feedContainer = document.getElementById('feedContainer');
-        const processView = document.getElementById('processView');
-        const resultView = document.getElementById('resultView');
-        const rankingContainer = document.getElementById('rankingContainer');
-        const insightsContainer = document.getElementById('insightsContainer');
-        const toggleDivergenceBtn = document.getElementById('toggleDivergenceBtn');
-        const divergenceView = document.getElementById('divergenceView');
-        const campsGrid = document.getElementById('campsGrid');
+  <div class="planet-rail">
+    <button class="planet-jump" data-body="sun" data-i18n="body.sun">Sun</button>
+    <button class="planet-jump" data-body="mercury" data-i18n="body.mercury">Mercury</button>
+    <button class="planet-jump" data-body="venus" data-i18n="body.venus">Venus</button>
+    <button class="planet-jump" data-body="earth" data-i18n="body.earth">Earth</button>
+    <button class="planet-jump" data-body="mars" data-i18n="body.mars">Mars</button>
+    <button class="planet-jump" data-body="jupiter" data-i18n="body.jupiter">Jupiter</button>
+    <button class="planet-jump" data-body="saturn" data-i18n="body.saturn">Saturn</button>
+    <button class="planet-jump" data-body="uranus" data-i18n="body.uranus">Uranus</button>
+    <button class="planet-jump" data-body="neptune" data-i18n="body.neptune">Neptune</button>
+  </div>
 
-        // Initialize Grid
-        function initGrid() {
-            agentsData.forEach(agent => {
-                const dot = document.createElement('div');
-                dot.className = 'agent-dot';
-                dot.id = `dot-${agent.id}`;
-                gridContainer.appendChild(dot);
-            });
-        }
+  <div id="scene-toolbar">
+    <div class="toolbar-card">
+      <label data-i18n="quality.label">Quality</label>
+      <div class="qbtn-group" id="quality-toggle"></div>
+    </div>
+    <div class="toolbar-card">
+      <label data-i18n="action.export.image">Export Image</label>
+      <select id="export-format"><option value="png">PNG</option><option value="jpeg">JPEG</option></select>
+      <select id="export-res">
+        <option value="1080p">1080p · 1920×1080</option>
+        <option value="1440p">1440p · 2560×1440</option>
+        <option value="4k">4K · 3840×2160</option>
+        <option value="8k">8K · 7680×4320</option>
+      </select>
+      <button class="btn-export" id="export-image-btn" data-i18n="action.export.image">Export Image</button>
+      <button class="btn-rec" id="export-record-btn"><span class="dot"></span><span data-i18n="action.record">Record Video</span></button>
+    </div>
+  </div>
 
-        // Add to Feed
-        function addFeedItem(agent) {
-            const item = document.createElement('div');
-            item.className = 'feed-item';
-            item.innerHTML = `<span class="camp-label">${agent.camp}:</span> ${agent.predicted_winner} - "${agent.reasoning}"`;
-            feedContainer.insertBefore(item, feedContainer.firstChild);
+  <!-- body info card -->
+  <div id="body-card">
+    <button class="bc-close" aria-label="Close">×</button>
+    <h3 class="bc-name"></h3>
+    <p class="bc-detail"></p>
+  </div>
 
-            // Keep feed size manageable
-            if (feedContainer.children.length > 20) {
-                feedContainer.removeChild(feedContainer.lastChild);
-            }
-        }
+  <!-- data panels (rendered into #panels by app.js) -->
+  <div id="panels"></div>
+</main>
 
-        // Process Simulation
-        function runSimulation() {
-            initGrid();
+<!-- ============ SETTINGS DRAWER ============ -->
+<div id="settings-backdrop"></div>
+<aside id="settings-drawer">
+  <h2 data-i18n="settings.heading">Settings</h2>
 
-            let interval = setInterval(() => {
-                if (processedAgents >= totalAgents) {
-                    clearInterval(interval);
-                    setTimeout(showResults, 1000);
-                    return;
-                }
+  <div class="set-group">
+    <label data-i18n="settings.apikey">NASA API Key (optional)</label>
+    <input id="apikey-input" type="text" placeholder="DEMO_KEY">
+    <p class="set-hint" data-i18n="settings.apikey.hint">Leave blank to use the shared DEMO_KEY. Get a free key at api.nasa.gov.</p>
+  </div>
 
-                // Process batch to make it visually interesting but not too slow
-                const batchSize = Math.floor(Math.random() * 5) + 1;
+  <div class="set-group">
+    <label data-i18n="settings.lang">Language · 语言 · Idioma · 언어</label>
+    <div class="lang-grid" id="lang-menu"></div>
+  </div>
 
-                for (let i = 0; i < batchSize && processedAgents < totalAgents; i++) {
-                    const agent = agentsData[processedAgents];
+  <div class="set-group">
+    <button class="btn" id="clear-cache-btn" data-i18n="settings.cache">Clear cache</button>
+  </div>
+</aside>
 
-                    // Light up dot
-                    const dot = document.getElementById(`dot-${agent.id}`);
-                    if (dot) dot.classList.add('active');
+<!-- ============ FOOTER ============ -->
+<footer>
+  <p class="foot-disclaimer" data-i18n="footer.disclaimer">Built on NASA's open APIs. Data © NASA. For exploration and education.</p>
+  <div class="foot-links">
+    <a href="https://api.nasa.gov" target="_blank" rel="noopener">api.nasa.gov</a>
+    <a href="docs/ARCHITECTURE.md">Architecture</a>
+    <a href="docs/APIS.md">NASA APIs</a>
+    <a href="docs/RAY_TRACING.md">Ray Tracing</a>
+    <a href="docs/ACCESSIBILITY.md">Accessibility</a>
+    <a href="worldcup-2026.html">World Cup 2026 (sibling project)</a>
+  </div>
+</footer>
 
-                    // Add occasional feed item
-                    if (Math.random() < 0.15 || processedAgents === totalAgents - 1) {
-                        addFeedItem(agent);
-                    }
-
-                    // Tally results
-                    results[agent.predicted_winner] = (results[agent.predicted_winner] || 0) + 1;
-
-                    if (!campResults[agent.camp]) campResults[agent.camp] = {};
-                    campResults[agent.camp][agent.predicted_winner] = (campResults[agent.camp][agent.predicted_winner] || 0) + 1;
-
-                    processedAgents++;
-                }
-            }, 50); // Speed of simulation
-        }
-
-        // Start everything on load
-        window.onload = runSimulation;
-
-        // Show Results
-        function showResults() {
-            processView.style.display = 'none';
-            resultView.style.display = 'block';
-            toggleDivergenceBtn.style.display = 'block';
-
-            // Sort results
-            const sortedResults = Object.entries(results).sort((a, b) => b[1] - a[1]);
-            const top8 = sortedResults.slice(0, 8);
-            const maxVotes = top8[0] ? top8[0][1] : 1;
-
-            // Render Ranking
-            top8.forEach((entry, index) => {
-                const team = entry[0];
-                const votes = entry[1];
-                const percentage = (votes / maxVotes) * 100;
-
-                const row = document.createElement('div');
-                row.className = 'ranking-row';
-
-                row.innerHTML = `
-                    <div class="team-name">${team}</div>
-                    <div class="bar-container">
-                        <div class="bar" id="bar-${index}" style="width: 0%;"></div>
-                        <div class="bar-number" id="num-${index}">0</div>
-                    </div>
-                `;
-                rankingContainer.appendChild(row);
-
-                // Animate bars and numbers
-                setTimeout(() => {
-                    const bar = document.getElementById(`bar-${index}`);
-                    bar.style.width = `${percentage}%`;
-
-                    animateValue(`num-${index}`, 0, votes, 1000);
-                }, 100 * index);
-            });
-
-            // Add Insights
-            if (sortedResults.length > 0) {
-                const favorite = sortedResults[0][0];
-
-                // Find dark horse (lower ranking but surprisingly high votes in specific camps)
-                // For simplicity, let's pick a team outside top 3 but inside top 8
-                let darkHorse = "None";
-                if (sortedResults.length > 3) {
-                     // Find the team with the highest divergence (variance) or just a mid-tier
-                     darkHorse = sortedResults[Math.min(4, sortedResults.length - 1)][0];
-                }
-
-                insightsContainer.innerHTML = `
-                    <div><span class="insight-accent">BIGGEST FAVORITE:</span> Data points heavily toward ${favorite} as the overarching consensus choice.</div>
-                    <div style="margin-top: 10px;"><span class="insight-accent">UNDERRATED DARK HORSE:</span> Keep an eye on ${darkHorse}, quietly accumulating strong backing in niche analytical camps.</div>
-                `;
-            }
-
-            renderDivergence();
-        }
-
-        // Animate Number count up
-        function animateValue(id, start, end, duration) {
-            if (start === end) return;
-            const obj = document.getElementById(id);
-            let startTimestamp = null;
-            const step = (timestamp) => {
-                if (!startTimestamp) startTimestamp = timestamp;
-                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
-                obj.innerHTML = Math.floor(progress * (end - start) + start);
-                if (progress < 1) {
-                    window.requestAnimationFrame(step);
-                }
-            };
-            window.requestAnimationFrame(step);
-        }
-
-        // Render Divergence View
-        function renderDivergence() {
-            Object.keys(campResults).forEach(campName => {
-                const campBox = document.createElement('div');
-                campBox.className = 'camp-box';
-
-                let campHtml = `<div class="camp-title">${campName}</div>`;
-
-                // Sort teams within camp
-                const sortedCampTeams = Object.entries(campResults[campName]).sort((a, b) => b[1] - a[1]).slice(0, 5);
-
-                sortedCampTeams.forEach(entry => {
-                    campHtml += `
-                        <div class="camp-result-row">
-                            <span>${entry[0]}</span>
-                            <span>${entry[1]}</span>
-                        </div>
-                    `;
-                });
-
-                campBox.innerHTML = campHtml;
-                campsGrid.appendChild(campBox);
-            });
-        }
-
-        // Toggle Divergence View
-        function toggleDivergence() {
-            if (divergenceView.style.display === 'none' || divergenceView.style.display === '') {
-                divergenceView.style.display = 'block';
-                toggleDivergenceBtn.innerText = 'Hide Camp Divergence';
-                // Scroll to it
-                divergenceView.scrollIntoView({ behavior: 'smooth' });
-            } else {
-                divergenceView.style.display = 'none';
-                toggleDivergenceBtn.innerText = 'Show Camp Divergence';
-            }
-        }
-    </script>
+<!-- ============ SCRIPTS ============ -->
+<script src="js/i18n.js"></script>
+<script src="js/nasa.js"></script>
+<script src="js/audio.js"></script>
+<script type="module" src="js/scene.js"></script>
+<script src="js/export.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
