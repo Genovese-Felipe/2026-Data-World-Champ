@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
+<meta name="description" content="COSMOS — an interactive explorer for NASA's open data: a live ray-traced solar system, Astronomy Picture of the Day, Mars rover photos, near-Earth asteroids, Earth imagery, space weather, and NASA spinoffs. Multilingual, with image & video export.">
+<title>COSMOS · NASA Open Data Explorer</title>
+
+<!-- three.js + OrbitControls via CDN import map (ES modules) -->
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/"
+    }
+  }
+</script>
+
+<style>
+  :root{
+    --void:#05060f; --void-2:#0a0c1a; --panel:#0e1020; --panel-2:#141729;
+    --line:#1f2440; --line-2:#2a3158;
+    --ink:#e8eaf2; --ink-soft:#9aa0c0; --ink-faint:#5a6088;
+    --nasa-red:#fc3d21; --nasa-blue:#0b3d91; --nasa-cyan:#00d4ff;
+    --gold:#ffd400; --warn:#ff9d3d; --hazard:#ff4444; --safe:#4ade80;
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:"Helvetica Neue",Inter,Arial,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--void);color:var(--ink);
+    font-family:var(--sans);line-height:1.5;
+    -webkit-font-smoothing:antialiased;overflow-x:hidden;
+  }
+  ::selection{background:rgba(252,61,33,.3)}
+  a{color:var(--nasa-cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+  button{font-family:inherit;cursor:pointer}
+
+  /* ============ LOADER ============ */
+  #loader{
+    position:fixed;inset:0;z-index:1000;background:var(--void);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    transition:opacity .5s,visibility .5s;
+  }
+  #loader.hidden{opacity:0;visibility:hidden}
+  #loader .load-title{
+    font-size:clamp(48px,9vw,120px);font-weight:900;letter-spacing:.12em;
+    line-height:.9;text-transform:uppercase;margin:0;
+    background:linear-gradient(120deg,var(--nasa-cyan),var(--nasa-red));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  #loader .load-sub{
+    font-family:var(--mono);font-size:11px;letter-spacing:.3em;
+    text-transform:uppercase;color:var(--ink-faint);margin-top:14px;
+  }
+  #load-track{width:min(420px,80vw);height:4px;background:var(--line);margin-top:40px;border-radius:2px;overflow:hidden}
+  #load-bar-fill{height:100%;width:0;background:linear-gradient(90deg,var(--nasa-red),var(--gold));transition:width .15s}
+  #load-pct{font-family:var(--mono);font-size:12px;color:var(--ink-soft);margin-top:14px;letter-spacing:.1em}
+
+  /* ============ TOP NAV ============ */
+  nav.top{
+    position:fixed;top:0;left:0;right:0;z-index:50;
+    background:rgba(5,6,15,.82);backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--line);
+  }
+  nav.top .wrap{max-width:1600px;margin:0 auto;padding:0 20px;display:flex;align-items:center;height:58px;gap:16px}
+  .brand{font-weight:900;letter-spacing:.18em;font-size:18px;white-space:nowrap}
+  .brand .dot{color:var(--nasa-red)}
+  .brand .meatball{display:inline-block;width:18px;height:18px;border-radius:50%;
+    background:radial-gradient(circle at 35% 35%,#1a3a8a,#0b3d91 60%,#02124a);vertical-align:middle;margin-right:8px;
+    box-shadow:inset 0 0 6px rgba(255,255,255,.2)}
+  .brand-sub{font-family:var(--mono);font-size:9px;letter-spacing:.2em;color:var(--ink-faint);text-transform:uppercase;margin-left:6px}
+  .nav-links{display:flex;gap:2px;flex-wrap:wrap;flex:1;justify-content:center}
+  .nav-links button{
+    background:none;border:1px solid transparent;color:var(--ink-soft);
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    padding:8px 12px;border-radius:6px;transition:.15s;white-space:nowrap;
+  }
+  .nav-links button:hover{border-color:var(--line-2);color:var(--ink);background:var(--panel)}
+  .nav-links button.active{color:var(--nasa-cyan);border-color:var(--nasa-cyan);background:rgba(0,212,255,.08)}
+  .nav-num{color:var(--ink-faint);margin-right:4px}
+  .nav-actions{display:flex;gap:8px;align-items:center}
+  .icon-btn{
+    background:var(--panel);border:1px solid var(--line);color:var(--ink-soft);
+    width:38px;height:38px;border-radius:8px;display:grid;place-items:center;font-size:16px;transition:.15s;
+  }
+  .icon-btn:hover{border-color:var(--nasa-cyan);color:var(--nasa-cyan)}
+  .icon-btn.on{color:var(--gold);border-color:var(--gold)}
+
+  /* ============ MAIN ============ */
+  main{padding-top:58px;min-height:100vh;position:relative}
+
+  /* scene */
+  #scene-container{
+    position:fixed;inset:58px 0 0 0;z-index:1;opacity:0;transition:opacity .4s;pointer-events:none;
+  }
+  #scene-container.active{opacity:1;pointer-events:auto}
+  #scene-container canvas{display:block;width:100%!important;height:100%!important}
+
+  #scene-hint{
+    position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:10;
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--ink-soft);
+    background:rgba(10,12,26,.7);backdrop-filter:blur(8px);padding:8px 16px;border-radius:999px;
+    border:1px solid var(--line);opacity:0;transition:opacity .3s;text-align:center;
+  }
+  #scene-hint.active{opacity:1}
+  #scene-hint .kbd{display:inline-block;padding:1px 6px;background:var(--panel-2);border:1px solid var(--line-2);border-radius:4px;margin:0 2px;color:var(--ink)}
+
+  /* scene toolbar (export + quality) */
+  #scene-toolbar{
+    position:fixed;top:74px;right:20px;z-index:10;display:flex;flex-direction:column;gap:10px;
+    opacity:0;transition:opacity .3s;
+  }
+  #scene-toolbar.active{opacity:1}
+  .toolbar-card{
+    background:rgba(10,12,26,.82);backdrop-filter:blur(10px);border:1px solid var(--line);
+    border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:200px;
+  }
+  .toolbar-card label{font-family:var(--mono);font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:var(--ink-faint)}
+  .toolbar-card select,.toolbar-card button{
+    background:var(--panel-2);border:1px solid var(--line-2);color:var(--ink);border-radius:6px;
+    padding:7px 10px;font-size:12px;
+  }
+  .toolbar-card select{width:100%}
+  .btn-export{
+    background:linear-gradient(120deg,var(--nasa-red),var(--gold));border:none;color:#0a0a0a;font-weight:700;
+    letter-spacing:.05em;padding:9px;border-radius:6px;font-size:12px;text-transform:uppercase;
+  }
+  .btn-export:hover{filter:brightness(1.1)}
+  .btn-rec{
+    background:var(--panel-2);border:1px solid var(--line-2);color:var(--ink);border-radius:6px;padding:9px;font-size:12px;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+  }
+  .btn-rec.rec{background:var(--hazard);color:#fff;border-color:var(--hazard);animation:pulse 1.2s infinite}
+  .btn-rec .dot{width:8px;height:8px;border-radius:50%;background:var(--hazard)}
+  .btn-rec.rec .dot{background:#fff}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+
+  .qbtn-group{display:flex;gap:4px}
+  .qbtn{flex:1;padding:6px 8px;border-radius:5px;font-size:11px;text-transform:capitalize}
+  .qbtn.active{background:var(--nasa-cyan);color:#0a0a0a;font-weight:700}
+
+  /* planet quick-jump rail */
+  .planet-rail{
+    position:fixed;left:20px;top:74px;z-index:10;display:flex;flex-direction:column;gap:6px;
+  }
+  .planet-jump{
+    background:rgba(10,12,26,.7);backdrop-filter:blur(8px);border:1px solid var(--line);
+    color:var(--ink-soft);padding:6px 12px;border-radius:999px;font-family:var(--mono);
+    font-size:10px;letter-spacing:.08em;text-transform:uppercase;transition:.15s;
+  }
+  .planet-jump:hover{border-color:var(--nasa-cyan);color:var(--nasa-cyan)}
+
+  /* body info card */
+  #body-card{
+    position:fixed;right:20px;bottom:24px;z-index:20;width:300px;max-width:calc(100vw - 40px);
+    background:rgba(10,12,26,.92);backdrop-filter:blur(12px);border:1px solid var(--line-2);
+    border-radius:12px;padding:16px;transform:translateY(20px);opacity:0;transition:.3s;pointer-events:none;
+  }
+  #body-card.show{opacity:1;transform:translateY(0);pointer-events:auto}
+  #body-card .bc-name{font-size:24px;font-weight:800;margin:0 0 6px;letter-spacing:-.01em}
+  #body-card .bc-detail{font-size:13px;color:var(--ink-soft);margin:0;line-height:1.55}
+  #body-card .bc-close{position:absolute;top:10px;right:12px;background:none;border:none;color:var(--ink-faint);font-size:18px}
+  #body-card .bc-close:hover{color:var(--ink)}
+
+  /* panels */
+  #panels{position:relative;z-index:5;min-height:calc(100vh - 58px)}
+  .panel-root{display:none;padding:40px 24px 80px;max-width:1400px;margin:0 auto}
+  .panel-root.active{display:block}
+  .panel-head h2{
+    font-size:clamp(32px,6vw,64px);font-weight:900;letter-spacing:-.02em;margin:0 0 8px;
+    text-transform:uppercase;line-height:.95;
+  }
+  .panel-meta{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11px;color:var(--ink-faint);margin:10px 0 20px;flex-wrap:wrap}
+  .badge{font-family:var(--mono);font-size:9px;letter-spacing:.12em;padding:3px 8px;border-radius:4px;text-transform:uppercase;font-weight:700}
+  .badge-live{background:rgba(74,222,128,.15);color:var(--safe);border:1px solid var(--safe)}
+  .badge-sample{background:rgba(255,157,61,.15);color:var(--warn);border:1px solid var(--warn)}
+  .badge-cached{background:rgba(0,212,255,.1);color:var(--nasa-cyan);border:1px solid var(--nasa-cyan)}
+  .badge-stale{background:rgba(154,160,192,.1);color:var(--ink-soft);border:1px solid var(--ink-faint)}
+  .badge-hazard{background:rgba(255,68,68,.15);color:var(--hazard);border:1px solid var(--hazard)}
+  .badge-safe{background:rgba(74,222,128,.12);color:var(--safe);border:1px solid var(--safe)}
+
+  /* APOD */
+  .date-picker{display:flex;gap:10px;align-items:center;margin-bottom:20px}
+  .date-picker input{background:var(--panel);border:1px solid var(--line-2);color:var(--ink);border-radius:6px;padding:8px 10px;font-family:var(--mono)}
+  .btn{background:var(--nasa-blue);border:none;color:#fff;border-radius:6px;padding:8px 18px;font-weight:700;letter-spacing:.05em;transition:.15s}
+  .btn:hover{filter:brightness(1.3)}
+  .apod-stage img{width:100%;border-radius:12px;border:1px solid var(--line);display:block;cursor:zoom-in}
+  .apod-stage iframe{width:100%;aspect-ratio:16/9;border-radius:12px;border:1px solid var(--line)}
+  .apod-title{font-size:clamp(22px,3vw,34px);margin:18px 0 10px;font-weight:800}
+  .apod-explain{color:var(--ink-soft);font-size:15px;line-height:1.7;max-width:780px}
+  .apod-credit{font-family:var(--mono);font-size:11px;color:var(--ink-faint);margin-top:14px}
+
+  /* Mars + EPIC galleries */
+  .mars-gallery,.epic-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:10px}
+  .photo-card,.epic-card{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;transition:.15s}
+  .photo-card:hover,.epic-card:hover{border-color:var(--nasa-cyan);transform:translateY(-2px)}
+  .photo-card img,.epic-card img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--void-2)}
+  figcaption{font-family:var(--mono);font-size:10px;color:var(--ink-faint);padding:8px;letter-spacing:.05em}
+
+  /* NEO table */
+  .table-wrap{overflow-x:auto;margin-top:10px}
+  .neo-table{width:100%;border-collapse:collapse;font-size:13px;min-width:680px}
+  .neo-table th{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);text-align:left;padding:10px;border-bottom:1px solid var(--line)}
+  .neo-table td{padding:10px;border-bottom:1px solid var(--line);color:var(--ink)}
+  .neo-table tr.hazard td{background:rgba(255,68,68,.04)}
+  .neo-table tr:hover td{background:var(--panel)}
+
+  /* weather + tech */
+  .weather-log,.tech-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+  .weather-item,.tech-item{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+  .wi-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .wi-head b{font-size:14px}
+  .wi-head span{font-family:var(--mono);font-size:11px;color:var(--ink-faint)}
+  .wi-note{font-size:13px;color:var(--ink-soft);margin:6px 0 0;line-height:1.5}
+  .wi-link{font-size:11px;font-family:var(--mono)}
+  .tech-item h4{margin:0 0 4px;font-size:15px}
+  .tech-item p{margin:0;font-size:13px;color:var(--ink-soft);line-height:1.55}
+
+  .empty{color:var(--ink-faint);font-style:italic;padding:20px 0}
+  .spinner{width:32px;height:32px;border:3px solid var(--line);border-top-color:var(--nasa-cyan);border-radius:50%;animation:spin .8s linear infinite;margin:30px auto}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* settings drawer */
+  #settings-backdrop{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.5);opacity:0;visibility:hidden;transition:.25s}
+  #settings-backdrop.open{opacity:1;visibility:visible}
+  #settings-drawer{
+    position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);z-index:61;
+    background:var(--panel);border-left:1px solid var(--line-2);
+    transform:translateX(100%);transition:transform .3s;overflow-y:auto;padding:24px;
+  }
+  #settings-drawer.open{transform:translateX(0)}
+  #settings-drawer h2{font-size:24px;font-weight:900;text-transform:uppercase;margin:0 0 24px;letter-spacing:-.01em}
+  .set-group{margin-bottom:28px}
+  .set-group label{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:8px}
+  .set-group input{width:100%;background:var(--panel-2);border:1px solid var(--line-2);color:var(--ink);border-radius:6px;padding:10px;font-family:var(--mono);font-size:12px}
+  .set-hint{font-size:11px;color:var(--ink-faint);margin-top:6px;line-height:1.5}
+  .lang-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .lang-btn{display:flex;flex-direction:column;align-items:flex-start;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-soft);border-radius:6px;padding:8px 10px;text-align:left;transition:.15s}
+  .lang-btn:hover{border-color:var(--nasa-cyan)}
+  .lang-btn.active{border-color:var(--nasa-cyan);background:rgba(0,212,255,.08);color:var(--ink)}
+  .lang-code{font-family:var(--mono);font-size:10px;color:var(--ink-faint)}
+  .lang-name{font-size:13px}
+
+  /* footer */
+  footer{
+    position:relative;z-index:5;background:var(--void-2);border-top:1px solid var(--line);
+    padding:30px 24px;text-align:center;
+  }
+  footer .foot-disclaimer{font-size:12px;color:var(--ink-faint);max-width:680px;margin:0 auto;line-height:1.6}
+  footer .foot-links{margin-top:14px;display:flex;gap:16px;justify-content:center;flex-wrap:wrap;font-family:var(--mono);font-size:11px}
+  footer .meatball-sm{display:inline-block;width:20px;height:20px;border-radius:50%;
+    background:radial-gradient(circle at 35% 35%,#1a3a8a,#0b3d91 60%,#02124a);vertical-align:middle;margin-right:8px}
+
+  /* responsive */
+  @media (max-width:768px){
+    nav.top .wrap{gap:8px;padding:0 12px}
+    .brand-sub{display:none}
+    .nav-links{justify-content:flex-start;overflow-x:auto}
+    .nav-links button{padding:6px 8px;font-size:10px}
+    .planet-rail{display:none}
+    #scene-toolbar{top:auto;bottom:70px;right:12px}
+    .toolbar-card{min-width:160px}
+    #body-card{left:12px;right:12px;width:auto}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ LOADER ============ -->
+<div id="loader">
+  <div class="load-title">COSMOS</div>
+  <div class="load-sub">Initializing deep-space telemetry · NASA Open APIs</div>
+  <div id="load-track"><div id="load-bar-fill"></div></div>
+  <div id="load-pct">0%</div>
+</div>
+
+<!-- ============ NAV ============ -->
+<nav class="top">
+  <div class="wrap">
+    <div class="brand">
+      <span class="meatball"></span>COSMOS<span class="brand-sub">· NASA Open Data Explorer</span>
+    </div>
+    <div class="nav-links">
+      <button data-panel="explore"><span class="nav-num">01</span><span data-i18n="nav.explore">Explore</span></button>
+      <button data-panel="apod"><span class="nav-num">02</span><span data-i18n="nav.apod">Picture of the Day</span></button>
+      <button data-panel="mars"><span class="nav-num">03</span><span data-i18n="nav.mars">Mars Rovers</span></button>
+      <button data-panel="neo"><span class="nav-num">04</span><span data-i18n="nav.neo">Asteroids</span></button>
+      <button data-panel="epic"><span class="nav-num">05</span><span data-i18n="nav.epic">Earth Live</span></button>
+      <button data-panel="weather"><span class="nav-num">06</span><span data-i18n="nav.weather">Space Weather</span></button>
+      <button data-panel="tech"><span class="nav-num">07</span><span data-i18n="nav.tech">Spinoffs</span></button>
+    </div>
+    <div class="nav-actions">
+      <button class="icon-btn" id="orbit-toggle" title="Auto-orbit (O)" aria-label="Toggle auto-orbit">◐</button>
+      <button class="icon-btn" id="sound-toggle" title="Sound (S)" aria-label="Toggle sound">♪</button>
+      <button class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+  </div>
+</nav>
+
+<main>
+  <!-- 3D scene -->
+  <div id="scene-container"></div>
+
+  <!-- scene controls -->
+  <div id="scene-hint" data-i18n="explore.hint">Drag to orbit · Scroll to zoom · Click a body to inspect</div>
+
+  <div class="planet-rail">
+    <button class="planet-jump" data-body="sun" data-i18n="body.sun">Sun</button>
+    <button class="planet-jump" data-body="mercury" data-i18n="body.mercury">Mercury</button>
+    <button class="planet-jump" data-body="venus" data-i18n="body.venus">Venus</button>
+    <button class="planet-jump" data-body="earth" data-i18n="body.earth">Earth</button>
+    <button class="planet-jump" data-body="mars" data-i18n="body.mars">Mars</button>
+    <button class="planet-jump" data-body="jupiter" data-i18n="body.jupiter">Jupiter</button>
+    <button class="planet-jump" data-body="saturn" data-i18n="body.saturn">Saturn</button>
+    <button class="planet-jump" data-body="uranus" data-i18n="body.uranus">Uranus</button>
+    <button class="planet-jump" data-body="neptune" data-i18n="body.neptune">Neptune</button>
+  </div>
+
+  <div id="scene-toolbar">
+    <div class="toolbar-card">
+      <label data-i18n="quality.label">Quality</label>
+      <div class="qbtn-group" id="quality-toggle"></div>
+    </div>
+    <div class="toolbar-card">
+      <label data-i18n="action.export.image">Export Image</label>
+      <select id="export-format"><option value="png">PNG</option><option value="jpeg">JPEG</option></select>
+      <select id="export-res">
+        <option value="1080p">1080p · 1920×1080</option>
+        <option value="1440p">1440p · 2560×1440</option>
+        <option value="4k">4K · 3840×2160</option>
+        <option value="8k">8K · 7680×4320</option>
+      </select>
+      <button class="btn-export" id="export-image-btn" data-i18n="action.export.image">Export Image</button>
+      <button class="btn-rec" id="export-record-btn"><span class="dot"></span><span data-i18n="action.record">Record Video</span></button>
+    </div>
+  </div>
+
+  <!-- body info card -->
+  <div id="body-card">
+    <button class="bc-close" aria-label="Close">×</button>
+    <h3 class="bc-name"></h3>
+    <p class="bc-detail"></p>
+  </div>
+
+  <!-- data panels (rendered into #panels by app.js) -->
+  <div id="panels"></div>
+</main>
+
+<!-- ============ SETTINGS DRAWER ============ -->
+<div id="settings-backdrop"></div>
+<aside id="settings-drawer">
+  <h2 data-i18n="settings.heading">Settings</h2>
+
+  <div class="set-group">
+    <label data-i18n="settings.apikey">NASA API Key (optional)</label>
+    <input id="apikey-input" type="text" placeholder="DEMO_KEY">
+    <p class="set-hint" data-i18n="settings.apikey.hint">Leave blank to use the shared DEMO_KEY. Get a free key at api.nasa.gov.</p>
+  </div>
+
+  <div class="set-group">
+    <label data-i18n="settings.lang">Language · 语言 · Idioma · 언어</label>
+    <div class="lang-grid" id="lang-menu"></div>
+  </div>
+
+  <div class="set-group">
+    <button class="btn" id="clear-cache-btn" data-i18n="settings.cache">Clear cache</button>
+  </div>
+</aside>
+
+<!-- ============ FOOTER ============ -->
+<footer>
+  <p class="foot-disclaimer" data-i18n="footer.disclaimer">Built on NASA's open APIs. Data © NASA. For exploration and education.</p>
+  <div class="foot-links">
+    <a href="https://api.nasa.gov" target="_blank" rel="noopener">api.nasa.gov</a>
+    <a href="docs/ARCHITECTURE.md">Architecture</a>
+    <a href="docs/APIS.md">NASA APIs</a>
+    <a href="docs/RAY_TRACING.md">Ray Tracing</a>
+    <a href="docs/ACCESSIBILITY.md">Accessibility</a>
+    <a href="worldcup-2026.html">World Cup 2026 (sibling project)</a>
+  </div>
+</footer>
+
+<!-- ============ SCRIPTS ============ -->
+<script src="js/i18n.js"></script>
+<script src="js/nasa.js"></script>
+<script src="js/audio.js"></script>
+<script type="module" src="js/scene.js"></script>
+<script src="js/export.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
