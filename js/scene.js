@@ -61,6 +61,10 @@ var global = window;
   var QUALITY_KEY = "high";
   var container, renderer, scene, camera, controls, sun, sunLight, starField;
   var bodyMeshes = {};      // name -> { mesh, group, data, ringMesh?, moonMesh? }
+  var bodyList = [];        // same entries as an array, so the frame loop allocates nothing
+  var pickMeshes = [];      // meshes the pointer can hit
+  var MOON_AXIS = new THREE.Vector3(0, 1, 0);
+  var orbitOffset = new THREE.Vector3();
   var raycaster, pointer, onSelectCb;
   var autoOrbit = false;
   var autoAngle = 0;
@@ -378,6 +382,9 @@ var global = window;
       bodyMeshes[b.name] = { mesh: mesh, group: group, data: b, orbitRing: orbitRing, ringMesh: ringMesh, moonMesh: moonMesh };
     });
 
+    bodyList = Object.keys(bodyMeshes).map(function (k) { return bodyMeshes[k]; });
+    pickMeshes = bodyList.map(function (b) { return b.mesh; });
+
     // starfield
     starField = makeStarfield(q.stars);
     scene.add(starField);
@@ -397,8 +404,7 @@ var global = window;
     pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    var meshes = Object.keys(bodyMeshes).map(function (k) { return bodyMeshes[k].mesh; });
-    var hits = raycaster.intersectObjects(meshes, false);
+    var hits = raycaster.intersectObjects(pickMeshes, false);
     if (hits.length) {
       var name = hits[0].object.userData.name;
       if (name) {
@@ -440,13 +446,13 @@ var global = window;
     if (sunMat && sunMat.uniforms) sunMat.uniforms.uTime.value = t * 0.001;
 
     // rotate + orbit planets
-    Object.keys(bodyMeshes).forEach(function (name) {
-      var b = bodyMeshes[name];
-      if (b.data.sun) { b.mesh.rotation.y += b.data.spin * dt; return; }
+    for (var i = 0; i < bodyList.length; i++) {
+      var b = bodyList[i];
+      if (b.data.sun) { b.mesh.rotation.y += b.data.spin * dt; continue; }
       b.group.rotation.y += b.data.orb * dt;
       b.mesh.rotation.y += b.data.spin * dt;
-      if (b.moonMesh) b.moonMesh.position.applyAxisAngle(new THREE.Vector3(0,1,0), 0.02 * dt);
-    });
+      if (b.moonMesh) b.moonMesh.position.applyAxisAngle(MOON_AXIS, 0.02 * dt);
+    }
 
     if (starField) starField.rotation.y += 0.00005 * dt;
 
@@ -454,8 +460,8 @@ var global = window;
       autoAngle += 0.0015 * dt;
       var r = camera.position.distanceTo(controls.target);
       // orbit the camera around the target
-      var offset = new THREE.Vector3(Math.cos(autoAngle) * r, camera.position.y - controls.target.y, Math.sin(autoAngle) * r);
-      camera.position.copy(controls.target).add(offset);
+      orbitOffset.set(Math.cos(autoAngle) * r, camera.position.y - controls.target.y, Math.sin(autoAngle) * r);
+      camera.position.copy(controls.target).add(orbitOffset);
     }
 
     controls.update();
@@ -509,6 +515,8 @@ var global = window;
         renderer.domElement.parentNode.removeChild(renderer.domElement);
     }
     bodyMeshes = {};
+    bodyList = [];
+    pickMeshes = [];
     if (controls) controls.dispose();
     window.removeEventListener("resize", onResize);
   }
