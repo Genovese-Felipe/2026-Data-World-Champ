@@ -458,8 +458,9 @@ var global = window;
 
     if (autoOrbit) {
       autoAngle += 0.0015 * dt;
-      var r = camera.position.distanceTo(controls.target);
-      // orbit the camera around the target
+      // orbit at constant height: the radius is the horizontal distance, not the 3D one,
+      // otherwise the camera drifts outwards every frame until maxDistance
+      var r = Math.hypot(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
       orbitOffset.set(Math.cos(autoAngle) * r, camera.position.y - controls.target.y, Math.sin(autoAngle) * r);
       camera.position.copy(controls.target).add(orbitOffset);
     }
