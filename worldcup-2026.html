@@ -115,8 +115,10 @@
   /* feed */
   .feed-card{background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;height:100%}
   .feed-head{padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
-  .feed-head .dot{width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 0 rgba(168,132,43,.5);animation:pulse 1.8s infinite}
-  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(168,132,43,.45)}70%{box-shadow:0 0 0 7px rgba(168,132,43,0)}100%{box-shadow:0 0 0 0 rgba(168,132,43,0)}}
+  .feed-head .dot{position:relative;width:7px;height:7px;border-radius:50%;background:var(--gold)}
+  /* halo on a pseudo-element: transform/opacity stay on the compositor, box-shadow repaints every frame */
+  .feed-head .dot::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--gold);animation:pulse 1.8s infinite}
+  @keyframes pulse{0%{transform:scale(1);opacity:.45}70%{transform:scale(3);opacity:0}100%{transform:scale(1);opacity:0}}
   .feed-head .t{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft)}
   .feed-view{position:relative;height:430px;overflow:hidden;mask-image:linear-gradient(180deg,transparent,#000 9%,#000 91%,transparent)}
   .feed-track{position:absolute;top:0;left:0;right:0;display:flex;flex-direction:column;animation:scrollfeed 38s linear infinite}
@@ -453,7 +455,7 @@
 
   function runRanking(){
     rank.querySelectorAll('.bar').forEach(b=>{ b.style.width=b.dataset.w+'%'; });
-    rank.querySelectorAll('.cv').forEach(el=>countUp(el, parseFloat(el.dataset.to), 1150));
+    countUpAll([...rank.querySelectorAll('.cv')].map(el=>({el, to:parseFloat(el.dataset.to)})), 1150);
   }
   io(document.getElementById('result'), runRanking, .2);
 
@@ -549,13 +551,17 @@
     },{threshold:threshold||.2});
     obs.observe(el);
   }
-  function countUp(el,to,dur){
-    const start=performance.now(), from=0;
+  // one shared frame loop for every counter; the DOM is written only when the shown digit changes
+  function countUpAll(items,dur){
+    const start=performance.now();
     const tick=now=>{
       const t=Math.min(1,(now-start)/dur);
       const e=1-Math.pow(1-t,3);
-      el.textContent=(from+(to-from)*e).toFixed(1);
-      if(t<1)requestAnimationFrame(tick); else el.textContent=to.toFixed(1);
+      items.forEach(it=>{
+        const v=(it.to*e).toFixed(1);
+        if(v!==it.shown){ it.el.textContent=v; it.shown=v; }
+      });
+      if(t<1)requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }
