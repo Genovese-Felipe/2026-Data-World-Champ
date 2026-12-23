@@ -356,14 +356,17 @@ def main():
     ranking.sort(key=lambda r: (-r["prob"], -r["votes"]))
 
     # camp x team divergence matrix
-    camp_dist = {c: dict(Counter(p["team"] for p in PREDICTIONS if p["camp"] == c)) for c in CAMPS}
+    preds_by_camp = defaultdict(list)
+    for p in PREDICTIONS:
+        preds_by_camp[p["camp"]].append(p)
+    camp_votes = {c: Counter(p["team"] for p in preds_by_camp[c]) for c in CAMPS}
+    camp_dist = {c: dict(votes_c) for c, votes_c in camp_votes.items()}
 
     # representative take per camp (the camp's own top pick, highest confidence)
     feed = []
     for c in CAMPS:
-        cp = [p for p in PREDICTIONS if p["camp"] == c]
-        top_team = Counter(p["team"] for p in cp).most_common(1)[0][0]
-        rep = max((p for p in cp if p["team"] == top_team), key=lambda p: p["confidence"])
+        top_team = camp_votes[c].most_common(1)[0][0]
+        rep = max((p for p in preds_by_camp[c] if p["team"] == top_team), key=lambda p: p["confidence"])
         feed.append({"camp": c, "team": top_team, "persona": rep["persona"], "quote": rep["quote"]})
 
     # Biggest favorite = top of ranking.
