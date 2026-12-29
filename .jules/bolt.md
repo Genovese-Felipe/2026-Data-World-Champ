@@ -6,3 +6,8 @@
 ## 2026-07-24 - Optimize Rapid Mouseover Events
 **Learning:** In a dense grid (300+ items), using `innerHTML` inside a `mouseover` event handler creates a measurable CPU overhead because it triggers synchronous HTML parsing on every rapid interaction. Also, failing to early-return when the same element is hovered causes redundant DOM updates.
 **Action:** For high-frequency events like `mouseover`, avoid `innerHTML`. Use `textContent` or modify existing DOM nodes directly. Always check if the target has actually changed before updating the DOM.
+## 2026-07-12 - Box-Shadow Animations Are Inefficient
+
+**Learning:** CSS animations on properties like `box-shadow` trigger expensive repaint and layout operations on every frame, which can cause significant jank, especially on mobile devices or lower-end machines.
+
+**Action:** Replace layout-triggering animated properties like `box-shadow` with composite properties like `transform` and `opacity` on a pseudo-element. This allows the browser to offload the animation to the GPU.
