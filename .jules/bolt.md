@@ -6,3 +6,6 @@
 ## 2026-07-24 - Optimize Rapid Mouseover Events
 **Learning:** In a dense grid (300+ items), using `innerHTML` inside a `mouseover` event handler creates a measurable CPU overhead because it triggers synchronous HTML parsing on every rapid interaction. Also, failing to early-return when the same element is hovered causes redundant DOM updates.
 **Action:** For high-frequency events like `mouseover`, avoid `innerHTML`. Use `textContent` or modify existing DOM nodes directly. Always check if the target has actually changed before updating the DOM.
+## 2023-10-25 - [DOM Performance]
+**Learning:** Calling `getComputedStyle` multiple times inside a loop (like iterating through hundreds of items to get their specific color CSS variable) causes significant style recalculation overhead and performance bottlenecks.
+**Action:** Memoize the results of `getComputedStyle` to ensure each CSS variable is only computed once, bringing the lookup from O(N) style queries down to O(1) cache hits.
